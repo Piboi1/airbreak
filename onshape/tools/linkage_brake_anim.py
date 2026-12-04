@@ -16,8 +16,8 @@ TR = list(np.linspace(0, lb.SERVO_TRAVEL, 24)) + [lb.SERVO_TRAVEL] * 8 + list(np
 fig = plt.figure(figsize=(16, 9), dpi=80)
 ax3 = fig.add_axes([0.0, 0.05, 0.42, 0.88], projection='3d'); axp = fig.add_axes([0.43, 0.30, 0.28, 0.62]); axs = fig.add_axes([0.73, 0.30, 0.25, 0.62])
 title = fig.text(0.02, 0.95, '', fontsize=15, weight='bold')
-fig.text(0.43, 0.20, 'Servo inside the body (output up) turns the green hub. Four links push the flap levers out;\n'
-         'the flaps hinge at the TOP of each window and swing their lower edge out to 60 deg.\n'
+fig.text(0.43, 0.20, 'Servo inside the body (output up) turns the green hub 105 deg. Four links (two layers) push the flap levers 12 mm below the hinge;\n'
+         'the flaps hinge at the TOP of each window and swing their lower edge out to 40 deg.\n'
          'At full open the hub arm and the link are in line (over-centre): air pushing the flaps shut\n'
          'goes straight into the hub axle, so the servo does not have to hold it.', fontsize=10, va='top')
 fig.text(0.02, 0.015, 'V8 concept after the Lafayette Systems airbrake, sized for BT80 (66 mm). Offline model, not yet in Onshape.', fontsize=9, color='#555')

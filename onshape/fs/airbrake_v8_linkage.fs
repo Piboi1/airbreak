@@ -84,14 +84,14 @@ function turn(context is Context,id is Id,b is Query,a is ValueWithUnits) {
 
 // ======================= V8: linkage airbrake (after the Lafayette Systems design), BT80 size =======================
 // Servo inside the body, output up, turns a hub; 4 links push 4 flap levers; each flap hinges on a tangential axis at the
-// TOP of its window and swings its lower edge out. Fully open (60 deg) = hub arm and link in line (over-centre).
+// TOP of its window and swings its lower edge out. Fully open (40 deg) = hub arm and link in line (over-centre).
 // Mirrors tools/linkage_brake.py (offline model, collision-checked at 7 positions). z up = nose, mm.
 const V8_ROUT = 32.2; const V8_RIN = 29.5; const V8_ZTOP = 66.0;
 const V8_WHALF = 29.0; const V8_WZ0 = 11.0; const V8_WZ1 = 63.6;
 const V8_HX = 28.6; const V8_HZ = 60.0;
 const V8_FHALF = 27.5; const V8_FZ0 = 12.0; const V8_FT = 2.3;
-const V8_LDX = -7.0; const V8_LDZ = -5.0; const V8_OPEN = 60.0;
-const V8_HUBR = 8.0; const V8_LT = 2.4;
+const V8_LDX = -9.0; const V8_LDZ = -12.0; const V8_OPEN = 40.0;   // lever tip 12 mm below the hinge: long lever, easy on the servo
+const V8_HUBR = 7.0; const V8_LT = 2.4; const V8_LAYER = 3.0;      // links 2 and 4 run 3 mm higher so neighbours pass over each other
 const V8_BR = 3.0; const V8_BHALF = 5.5; const V8_EY0 = 5.8; const V8_EY1 = 9.5; const V8_PIN = 1.7;
 
 function v8Tip(d is number) returns array {        // lever tip [R, z] at flap angle d (deg)
@@ -141,7 +141,7 @@ function v8Flap(context is Context, id is Id) returns Query {
  return shell;
 }
 
-function v8Housing(context is Context, id is Id) returns Query {
+function v8Housing(context is Context, id is Id, sdz is number) returns Query {
  var h = tubeMM(context, id + "wall", V8_ROUT, V8_RIN, 0, V8_ZTOP);
  for (var k = 0; k < 4; k += 1) {
   var w = sector(context, id + ("win" ~ k), V8_RIN - 1, V8_ROUT + 1, V8_WHALF, V8_WZ0, V8_WZ1 - V8_WZ0);
@@ -160,7 +160,7 @@ function v8Housing(context is Context, id is Id) returns Query {
  }
  var x0s = [-29.6, 8.0]; var x1s = [-17.0, 29.6];
  for (var k = 0; k < 2; k += 1) {
-  var l = v8Box(context, id + ("ledge" ~ k), x0s[k], x1s[k], -6, 6, 36.0, 39.0);
+  var l = v8Box(context, id + ("ledge" ~ k), x0s[k], x1s[k], -6, 6, 36.0 + sdz, 39.0 + sdz);
   turn(context, id + ("ledgeT" ~ k), l, 45 * degree);
   parts = append(parts, l);
  }
@@ -182,7 +182,7 @@ function v8Housing(context is Context, id is Id) returns Query {
  }
  var sx = [-18.8, 9.3];
  for (var k = 0; k < 2; k += 1) {
-  var c = v8Cyl(context, id + ("sp" ~ k), 0.85, 35, 39.5, sx[k], 0);
+  var c = v8Cyl(context, id + ("sp" ~ k), 0.85, 35 + sdz, 39.5 + sdz, sx[k], 0);
   turn(context, id + ("spT" ~ k), c, 45 * degree);
   subtract(context, id + ("spCut" ~ k), h, c);
  }
@@ -192,7 +192,7 @@ function v8Housing(context is Context, id is Id) returns Query {
 annotation { "Feature Type Name" : "V8 linkage airbrake" }
 export const linkageBrakeV8 = defineFeature(function(context is Context, id is Id, definition is map)
  precondition {
-  annotation { "Name" : "Flap opening (deg)", "Default" : 0 } isReal(definition.opening, { (unitless) : [0, 0, 60] } as RealBoundSpec);
+  annotation { "Name" : "Flap opening (deg)", "Default" : 0 } isReal(definition.opening, { (unitless) : [0, 0, 40] } as RealBoundSpec);
   annotation { "Name" : "Show servo and BT80 tube references", "Default" : true } definition.refs is boolean;
  }
  {
@@ -201,7 +201,8 @@ export const linkageBrakeV8 = defineFeature(function(context is Context, id is I
  var link = tipO[0] - V8_HUBR;
  var g0 = v8Gamma(tipC[0], link); var g = v8Gamma(tip[0], link);
  println("V8: flap " ~ d ~ " deg, hub/servo " ~ (g - g0) ~ " deg of " ~ (v8Gamma(tipO[0], link) - g0) ~ ", link " ~ link ~ " mm");
- var hous = v8Housing(context, id + "housing");
+ var sdz = tipC[1] - 55.0;     // servo, ledges and hub socket follow the link plane (laid out for z 55)
+ var hous = v8Housing(context, id + "housing", sdz);
  label(context, hous, "V8 housing - one piece, 4 flap windows, servo ledges, radial M3 bolts top and bottom", [.79, .83, .86]);
  for (var k = 0; k < 4; k += 1) {
   var f = v8Flap(context, id + ("flap" ~ k));
@@ -212,7 +213,7 @@ export const linkageBrakeV8 = defineFeature(function(context is Context, id is I
  // hub
  var zt = tipC[1] - V8_LT / 2 - 1.3;
  var hub = v8Cyl(context, id + "hubDisc", V8_HUBR + 3.0, zt - 3.0, zt, 0, 0);
- var sock = tubeMM(context, id + "hubSock", 4.5, 2.5, 43.6, zt - 2.9);
+ var sock = tubeMM(context, id + "hubSock", 4.5, 2.5, 43.6 + sdz, zt - 2.9);
  v8Union(context, id + "hubJoin", [hub, sock]);
  subtract(context, id + "hubScrew", hub, v8Cyl(context, id + "hubScrewT", 1.2, zt - 4, zt + 1, 0, 0));
  for (var k = 0; k < 4; k += 1) {
@@ -223,8 +224,9 @@ export const linkageBrakeV8 = defineFeature(function(context is Context, id is I
  // links
  for (var k = 0; k < 4; k += 1) {
   var az = 90 * k * degree; var a = (90 * k + g) * degree;
-  var P = vector(V8_HUBR * cos(a), V8_HUBR * sin(a), tipC[1]);
-  var A = vector(tip[0] * cos(az), tip[0] * sin(az), tip[1]);
+  var lay = (k % 2) * V8_LAYER;
+  var P = vector(V8_HUBR * cos(a), V8_HUBR * sin(a), tipC[1] + lay);
+  var A = vector(tip[0] * cos(az), tip[0] * sin(az), tip[1] + lay);
   var v = A - P; var L = norm(v);
   var lid = id + ("link" ~ k);
   var bar = v8Box(context, lid + "bar", 0, L, -2.0, 2.0, -V8_LT / 2, V8_LT / 2);
@@ -237,13 +239,13 @@ export const linkageBrakeV8 = defineFeature(function(context is Context, id is I
   opTransform(context, lid + "pitch", { "bodies" : bar, "transform" : rotationAround(line(vector(0, 0, 0) * millimeter, vector(0, 1, 0)), -pitch) });
   opTransform(context, lid + "yaw", { "bodies" : bar, "transform" : rotationAround(line(vector(0, 0, 0) * millimeter, vector(0, 0, 1)), yaw) });
   opTransform(context, lid + "move", { "bodies" : bar, "transform" : transform(P * millimeter) });
-  label(context, bar, "V8 link L" ~ (k + 1) ~ " - M2 bolt at the hub, M2 ball link at the flap", [.12, .47, .71]);
+  label(context, bar, "V8 link L" ~ (k + 1) ~ (k % 2 == 1 ? " (upper layer, 3 mm longer stud and hub bolt)" : " (lower layer)") ~ " - M2 bolt at the hub, M2 ball link at the flap", [.12, .47, .71]);
  }
  if (definition.refs) {
-  var sb = v8Box(context, id + "servoBody", -16.0, 6.5, -6.1, 6.1, 16.5, 39.0);
-  var st = v8Box(context, id + "servoTabs", -21.0, 11.5, -5.9, 5.9, 39.0, 41.5);
-  var so = v8Cyl(context, id + "servoBoss", 5.9, 39.0, 43.5, 0, 0);
-  var ss = v8Cyl(context, id + "servoSpline", 2.4, 43.5, 47.3, 0, 0);
+  var sb = v8Box(context, id + "servoBody", -16.0, 6.5, -6.1, 6.1, 16.5 + sdz, 39.0 + sdz);
+  var st = v8Box(context, id + "servoTabs", -21.0, 11.5, -5.9, 5.9, 39.0 + sdz, 41.5 + sdz);
+  var so = v8Cyl(context, id + "servoBoss", 5.9, 39.0 + sdz, 43.5 + sdz, 0, 0);
+  var ss = v8Cyl(context, id + "servoSpline", 2.4, 43.5 + sdz, 47.3 + sdz, 0, 0);
   v8Union(context, id + "servoJoin", [sb, st, so, ss]);
   turn(context, id + "servoT", sb, 45 * degree);
   label(context, sb, "REF SG90 servo - output up, tabs on the two ledges (M2 screws)", [.23, .25, .28]);

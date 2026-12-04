@@ -14,11 +14,13 @@ Z_BOT, Z_TOP = 0.0, 66.0            # body
 WIN_HALF, WIN_Z0, WIN_Z1 = 29.0, 11.0, 63.6     # flap windows (deg half-width, z)
 HX, HZ = 28.6, 60.0                 # hinge axis (radius, height), tangential
 FLAP_HALF, FLAP_Z0, FLAP_T = 27.5, 12.0, 2.3    # flap shell: +-27.5 deg, from z 12 up to the hinge, 2.3 thick (R29.9..32.2)
-LEVER = np.array([-7.0, -5.0])      # lever tip relative to the hinge (dR, dz), closed
-OPEN = 60.0                         # flap opening angle (deg)
-HUB_R = 8.0                         # hub pin radius
+LEVER = np.array([-9.0, -12.0])     # lever tip relative to the hinge (dR, dz), closed: pushes 12 mm below the hinge
+OPEN = 40.0                         # flap opening angle (deg)
+HUB_R = 7.0                         # hub pin radius
 LINK_T = 2.4                        # link thickness; link mid-plane = lever-tip height when closed
+LAYER = 3.0                         # links 2 and 4 (k odd) run this much higher, so neighbouring links pass over each other
 SERVO_TRAVEL = None                 # computed
+SDZ = None                          # servo / ledge / hub-socket shift, follows the link plane (computed)
 
 def rot_lever(delta):               # lever tip (R, z) at flap angle delta (outward = -rotation about +y)
     b = np.radians(-delta); c, s = np.cos(b), np.sin(b)
@@ -46,6 +48,7 @@ def delta_for_hub(h):               # flap angle for hub angle h (0 = closed); s
         else: hi = m
     return (lo + hi) / 2
 SERVO_TRAVEL = gamma(A_open[0], 0) - gamma(A_closed[0], 0)
+SDZ = A_closed[1] - 55.0            # the servo stack was laid out for a link plane at z 55
 
 # ---------------- geometry helpers
 def ext(poly, z0, z1):
@@ -102,7 +105,7 @@ def housing():
         # stop: a small lug under the lever limits closing at 0 deg (flap flush)
     # servo mount: two ledges across the bore (SG90 tabs on top, output up), servo body z 22..45
     for x0, x1 in ((-29.6, -17.0), (8.0, 29.6)):          # along the 45 deg diagonal: the ledges land on the posts between windows
-        parts.append(Rz(box(x0, x1, -6, 6, 36.0, 39.0), 45))
+        parts.append(Rz(box(x0, x1, -6, 6, 36.0 + SDZ, 39.0 + SDZ), 45))
     # top ring (stiffens the window tops, carries the 4 radial M3 bolts to the tube) and bottom ring
     parts += [tube(R_OUT, R_IN - 2.5, WIN_Z1, Z_TOP), tube(R_OUT, R_IN - 2.5, Z_BOT, Z_BOT + 4)]
     h = U(parts)
@@ -116,18 +119,18 @@ def housing():
             c.apply_transform(trimesh.transformations.rotation_matrix(np.pi/2, [0, 1, 0])); c.apply_translation([28.5, 0, z])
             h = D(h, Rz(c, 45 + 90 * k))
     for x in (-18.8, 9.3):           # servo screw pilots in the ledges (M2)
-        h = D(h, Rz(cyl(0.85, 35, 39.5, x, 0), 45))
+        h = D(h, Rz(cyl(0.85, 35 + SDZ, 39.5 + SDZ, x, 0), 45))
     return h
 
 def servo():   # SG90 body under the hub, shaft on the axis: body x -16.0..6.5 (output near one end), tabs at z 39..41.5 resting on the ledges
-    body = box(-16.0, 6.5, -6.1, 6.1, 16.5, 39.0); tabs = box(-21.0, 11.5, -5.9, 5.9, 39.0, 41.5)
-    boss = cyl(5.9, 39.0, 43.5); spline = cyl(2.4, 43.5, 47.3)
+    body = box(-16.0, 6.5, -6.1, 6.1, 16.5 + SDZ, 39.0 + SDZ); tabs = box(-21.0, 11.5, -5.9, 5.9, 39.0 + SDZ, 41.5 + SDZ)
+    boss = cyl(5.9, 39.0 + SDZ, 43.5 + SDZ); spline = cyl(2.4, 43.5 + SDZ, 47.3 + SDZ)
     return Rz(U([body, tabs, boss, spline]), 45)
 
 def hub(h):
     zt = A_closed[1] - LINK_T / 2 - 1.3                                 # hub disc top sits just under the links
     disc = cyl(HUB_R + 3.0, zt - 3.0, zt)
-    socket = D(cyl(4.5, 43.6, zt - 2.9), cyl(2.5, 43.0, zt))           # sleeve over the servo spline (horn pressed inside)
+    socket = D(cyl(4.5, 43.6 + SDZ, zt - 2.9), cyl(2.5, 43.0 + SDZ, zt))           # sleeve over the servo spline (horn pressed inside)
     m = U([disc, socket])
     m = D(m, cyl(1.2, zt - 4, zt + 1))                                  # horn screw
     g = gamma(A_closed[0], 0) + h
@@ -138,9 +141,9 @@ def hub(h):
 
 def link(k, h, d):
     a = np.radians(90 * k)
-    tip = rot_lever(d); A = np.array([tip[0] * np.cos(a), tip[0] * np.sin(a), tip[1]])
+    tip = rot_lever(d); A = np.array([tip[0] * np.cos(a), tip[0] * np.sin(a), tip[1] + LAYER * (k % 2)])
     g = np.radians(90 * k + gamma(A_closed[0], 0) + h)
-    P = np.array([HUB_R * np.cos(g), HUB_R * np.sin(g), A_closed[1]])
+    P = np.array([HUB_R * np.cos(g), HUB_R * np.sin(g), A_closed[1] + LAYER * (k % 2)])
     v = A - P; L = np.linalg.norm(v)
     bar = trimesh.creation.box([L, 4.0, LINK_T]); bar.apply_translation([L / 2, 0, 0])
     ends = [cyl(2.6, -LINK_T/2, LINK_T/2), cyl(2.6, -LINK_T/2, LINK_T/2, x=L)]
