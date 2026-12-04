@@ -14,8 +14,8 @@ Z_BOT, Z_TOP = 0.0, 66.0            # body
 WIN_HALF, WIN_Z0, WIN_Z1 = 29.0, 11.0, 63.6     # flap windows (deg half-width, z)
 HX, HZ = 28.6, 60.0                 # hinge axis (radius, height), tangential
 FLAP_HALF, FLAP_Z0, FLAP_T = 27.5, 12.0, 2.3    # flap shell: +-27.5 deg, from z 12 up to the hinge, 2.3 thick (R29.9..32.2)
-LEVER = np.array([-6.0, -7.0])      # lever tip relative to the hinge (dR, dz), closed
-OPEN = 40.0                         # flap opening angle (deg)
+LEVER = np.array([-7.0, -5.0])      # lever tip relative to the hinge (dR, dz), closed
+OPEN = 60.0                         # flap opening angle (deg)
 HUB_R = 8.0                         # hub pin radius
 LINK_T = 2.4                        # link thickness; link mid-plane = lever-tip height when closed
 SERVO_TRAVEL = None                 # computed
@@ -125,7 +125,7 @@ def servo():   # SG90 body under the hub, shaft on the axis: body x -16.0..6.5 (
     return Rz(U([body, tabs, boss, spline]), 45)
 
 def hub(h):
-    zt = A_closed[1] - LINK_T / 2 - 0.6                                 # hub disc top sits just under the links
+    zt = A_closed[1] - LINK_T / 2 - 1.3                                 # hub disc top sits just under the links
     disc = cyl(HUB_R + 3.0, zt - 3.0, zt)
     socket = D(cyl(4.5, 43.6, zt - 2.9), cyl(2.5, 43.0, zt))           # sleeve over the servo spline (horn pressed inside)
     m = U([disc, socket])
