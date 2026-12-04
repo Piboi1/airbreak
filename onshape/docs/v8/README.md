@@ -7,7 +7,7 @@ lower edge out to **40 deg** (changed 2026-12-04 from 60: the links now push 12 
   Feature `linkageBrakeV8`, parameters: flap opening 0..60 deg, show references. No assembly yet (about 40 requests).
 * Source: `fs/airbrake_v8_linkage.fs` (mirrors `tools/linkage_brake.py`, the offline model); build script `tools/v8_onshape.py`.
   Note: the feature namespace must use the feature studio's own microversion (element microversion), not the document microversion.
-* Kinematics: link 22.4 mm, hub pin radius 7 mm, lever 15 mm (tip 9 mm in, 12 mm below the hinge), servo travel 104.7 deg for 0 -> 40 deg; links 2 and 4 run 3 mm above links 1 and 3 (they would cross when closed). Update script `tools/v8_update.py` (in place, about 10 requests).
+* Kinematics: link 20.4 mm, hub pin radius 9 mm (hub disc 24 mm), lever 15 mm (tip 9 mm in, 12 mm below the hinge), servo travel 82.1 deg for 0 -> 40 deg; all 4 links in one flat layer (closest 5.7 mm apart; 9 mm is the smallest hub radius for that). Peak servo torque about 48 % of the first (60-deg) V8. History: hub 7 mm needed two link layers (links crossed when closed), changed at the user's request. Update script `tools/v8_update.py` (in place, about 10 requests).
 * Checks: no collisions at 7 positions offline, and none in Onshape's closed and open meshes (incl. the BT80 tube reference).
 * Printed mass (solid PLA): housing 26.4 g, flaps 4 x 4.6 g, hub 1.7 g, links 4 x 0.3 g = about 48 g. Servo inside, so no head cup/lid.
 * Hardware: 4 x M3x20 hinge bolts + nuts (tangential), 8 x M3x8 radial bolts + nuts (top and bottom rings), 4 x M2 bolts at the hub,

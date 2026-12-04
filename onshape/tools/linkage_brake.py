@@ -16,9 +16,9 @@ HX, HZ = 28.6, 60.0                 # hinge axis (radius, height), tangential
 FLAP_HALF, FLAP_Z0, FLAP_T = 27.5, 12.0, 2.3    # flap shell: +-27.5 deg, from z 12 up to the hinge, 2.3 thick (R29.9..32.2)
 LEVER = np.array([-9.0, -12.0])     # lever tip relative to the hinge (dR, dz), closed: pushes 12 mm below the hinge
 OPEN = 40.0                         # flap opening angle (deg)
-HUB_R = 7.0                         # hub pin radius
+HUB_R = 9.0                         # hub pin radius (9 = smallest that keeps the links in one flat layer)
 LINK_T = 2.4                        # link thickness; link mid-plane = lever-tip height when closed
-LAYER = 3.0                         # links 2 and 4 (k odd) run this much higher, so neighbouring links pass over each other
+LAYER = 0.0                         # one flat layer (with HUB_R 9 the links clear each other)
 SERVO_TRAVEL = None                 # computed
 SDZ = None                          # servo / ledge / hub-socket shift, follows the link plane (computed)
 

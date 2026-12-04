@@ -91,7 +91,7 @@ const V8_WHALF = 29.0; const V8_WZ0 = 11.0; const V8_WZ1 = 63.6;
 const V8_HX = 28.6; const V8_HZ = 60.0;
 const V8_FHALF = 27.5; const V8_FZ0 = 12.0; const V8_FT = 2.3;
 const V8_LDX = -9.0; const V8_LDZ = -12.0; const V8_OPEN = 40.0;   // lever tip 12 mm below the hinge: long lever, easy on the servo
-const V8_HUBR = 7.0; const V8_LT = 2.4; const V8_LAYER = 3.0;      // links 2 and 4 run 3 mm higher so neighbours pass over each other
+const V8_HUBR = 9.0; const V8_LT = 2.4; const V8_LAYER = 0.0;      // hub pin radius 9: smallest that keeps all 4 links in one flat layer
 const V8_BR = 3.0; const V8_BHALF = 5.5; const V8_EY0 = 5.8; const V8_EY1 = 9.5; const V8_PIN = 1.7;
 
 function v8Tip(d is number) returns array {        // lever tip [R, z] at flap angle d (deg)
@@ -239,7 +239,7 @@ export const linkageBrakeV8 = defineFeature(function(context is Context, id is I
   opTransform(context, lid + "pitch", { "bodies" : bar, "transform" : rotationAround(line(vector(0, 0, 0) * millimeter, vector(0, 1, 0)), -pitch) });
   opTransform(context, lid + "yaw", { "bodies" : bar, "transform" : rotationAround(line(vector(0, 0, 0) * millimeter, vector(0, 0, 1)), yaw) });
   opTransform(context, lid + "move", { "bodies" : bar, "transform" : transform(P * millimeter) });
-  label(context, bar, "V8 link L" ~ (k + 1) ~ (k % 2 == 1 ? " (upper layer, 3 mm longer stud and hub bolt)" : " (lower layer)") ~ " - M2 bolt at the hub, M2 ball link at the flap", [.12, .47, .71]);
+  label(context, bar, "V8 link L" ~ (k + 1) ~ " - M2 bolt at the hub, M2 ball link at the flap", [.12, .47, .71]);
  }
  if (definition.refs) {
   var sb = v8Box(context, id + "servoBody", -16.0, 6.5, -6.1, 6.1, 16.5 + sdz, 39.0 + sdz);
