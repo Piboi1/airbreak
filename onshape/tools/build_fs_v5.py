@@ -510,3 +510,29 @@ P('''  if(v6) {
 # thin fin: the lock-lug plate must reach into the 1.2 mm skin (R31.0..32.2), otherwise it is a loose body
 P('   var lugPlate=radialBox(context,sub+"lugPlate",20.0,30.6,-3,3,47,3,0*degree);',
   '   var lugPlate=radialBox(context,sub+"lugPlate",20.0,thin?31.4:30.6,-3,3,47,3,0*degree);')
+
+# ================================================================== "noribs" fin (2026-12-07): the friend's V5 fin shape (no spine/edge ribs) on our V5/V6-B hinge root (gusset, pad, tail lock)
+P('  annotation { "Name" : "Thin fin T (1.2 mm skin, no ribs)", "Default" : false }\n  definition.thinfin is boolean;',
+  '  annotation { "Name" : "Thin fin T (1.2 mm skin, no ribs)", "Default" : false }\n  definition.thinfin is boolean;\n  annotation { "Name" : "Fin without ribs (friend V5 fin + our hinge root)", "Default" : false }\n  definition.noribs is boolean;')
+P(' var thin=mono && definition.thinfin;\n', ' var thin=mono && definition.thinfin;\n var noribs=mono && definition.noribs;\n')
+P('"thinfin":definition.mode==5 && definition.thinfin,', '"thinfin":definition.mode==5 && definition.thinfin,"noribs":definition.mode==5 && definition.noribs,')
+P('  annotation {"Name":"Thin fin T: 1.2 mm skin, no ribs (mode 5 only)","Default":false} definition.thinfin is boolean;\n',
+  '  annotation {"Name":"Thin fin T: 1.2 mm skin, no ribs (mode 5 only)","Default":false} definition.thinfin is boolean;\n  annotation {"Name":"Fin without ribs: friend V5 fin + our hinge root (mode 5 only)","Default":false} definition.noribs is boolean;\n')
+P('  if(mono && !thin) {\n   // spine: z 4..20.5', '  if(mono && !thin && !noribs) {\n   // spine: z 4..20.5')
+
+KEEP_FEATURE = r"""
+
+// Keep only the module housing ("C ...") and the fins ("P1".."P4 ..."): deletes every other solid in the part studio.
+annotation { "Feature Type Name" : "Keep only housing and fins" }
+export const keepHousingFins = defineFeature(function(context is Context, id is Id, definition is map)
+ precondition { }
+ {
+  var drop = [];
+  for (var b in evaluateQuery(context, qBodyType(qEverything(EntityType.BODY), BodyType.SOLID))) {
+   var n = getProperty(context, { "entity" : b, "propertyType" : PropertyType.NAME });
+   var keep = match(n, "(C |P[1-4] ).*").hasMatch;
+   if (!keep) drop = append(drop, b);
+  }
+  if (size(drop) > 0) opDeleteBodies(context, id + "drop", { "entities" : qUnion(drop) });
+ });
+"""

@@ -737,6 +737,7 @@ for old, new, cnt in patches:
         sys.exit(1)
     out = out.replace(old, new)
 
+out += KEEP_FEATURE if "KEEP_FEATURE" in dir() else ""
 dest = ROOT / "fs" / "airbrake_v1_v2.fs"
 dest.write_text(out)
 print("wrote", dest, len(out), "chars,", out.count("\n"), "lines,", len(patches), "patches")
