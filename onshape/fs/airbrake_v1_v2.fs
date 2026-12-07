@@ -254,6 +254,8 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   definition.thinfin is boolean;
   annotation { "Name" : "Fin without ribs (friend V5 fin + our hinge root)", "Default" : false }
   definition.noribs is boolean;
+  annotation { "Name" : "M2 hinge pin (instead of M3)", "Default" : false }
+  definition.hingem2 is boolean;
   annotation { "Name" : "Show fastener hardware", "Default" : true }
   definition.hardware is boolean;
   annotation { "Name" : "Show BT80 tube references and cut-out pieces", "Default" : true }
@@ -267,6 +269,7 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
  var v6=mono && definition.v6;
  var thin=mono && definition.thinfin;
  var noribs=mono && definition.noribs;
+ var m2h=mono && definition.hingem2;
  // V2: the outer skin group (housing wall, fins, hook, stops) moves in 0.72 mm so the fin outer face is 64.6 mm OD
  // and the glued 0.52 mm BT80 cut-out brings it back to 66.04 mm.
  var dr=mono?-0.82:(compact?-0.72:0);
@@ -399,10 +402,11 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
    var ear=yc(context,sub+("ear"~j),mono?4.9:5.2,y0,y1);
    var arm=radialBox(context,sub+("arm"~j),20.5,28.5,y0,y1,-15,15,0*degree);
    opBoolean(context,sub+("earJoin"~j),{"tools":qUnion([ear,arm]),"operationType":BooleanOperationType.UNION});
-   subtract(context,sub+("earBore"~j),ear,yc(context,sub+("earTool"~j),(mono?M3_CLR:(j==0?M4_CLR:M4_PILOT)),y0-.1,y1+.1));
+   subtract(context,sub+("earBore"~j),ear,yc(context,sub+("earTool"~j),(mono?(m2h?1.1:M3_CLR):(j==0?M4_CLR:M4_PILOT)),y0-.1,y1+.1));
    if(mono && j==1) {
     // M3 nut slot, open on the +Y face of the ear (the nut slides in from the window side).
-    subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));
+    if(m2h) subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.85,27.15,10.3,12.2,-2.5,5.0,0*degree));   // M2 nut (4.0 AF, 1.6 thick)
+    else subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));
    }
    ears=append(ears,ear);
   }
@@ -467,7 +471,7 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   var landing=mono?sector(context,sub+"landing",29,31.5,24,4,4):radialBox(context,sub+"landing",29,32.4+dr,-6,6,4,4,0*degree);
   opBoolean(context,sub+"landingJoin",{"tools":qUnion([panel,landing]),"operationType":BooleanOperationType.UNION});
   subtract(context,sub+"landingFlat",panel,radialBox(context,sub+"landingTool",32.4+dr,35,-6,6,4,4,0*degree));
-  subtract(context,sub+"leafBore",panel,yc(context,sub+"leafTool",mono?M3_CLR:M4_CLR,-7.5,7.5));
+  subtract(context,sub+"leafBore",panel,yc(context,sub+"leafTool",mono?(m2h?1.1:M3_CLR):M4_CLR,-7.5,7.5));
   subtract(context,sub+"earClearA",panel,yc(context,sub+"earClearToolA",5.5,-12.3,-7.7));
   subtract(context,sub+"earClearB",panel,yc(context,sub+"earClearToolB",5.5,7.7,12.3));
   // Set the narrow held tab 2.6 mm inward; retain full thickness with a stepped root.
@@ -493,10 +497,10 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   label(context,panel,"P"~(i+1)~" Cam-driven BT80 panel - solid shell - reinforced root - 90 degree stop",orange);
   // Hinge: M4x25 button-head screw, clearance in the -Y ear and the panel barrel, threads into the +Y ear.
   if(definition.hardware) {
-   var hs=screwHW(context,sub+"hingeScrew",vector(25,-12,0),vector(0,1,0),(mono?"M3BH":"M4BH"),25,"HW H"~(i+1)~(mono?" hinge bolt - M3x25 button head, nut in the +Y ear":" hinge screw - M4x25 button head"));
+   var hs=screwHW(context,sub+"hingeScrew",vector(25,-12,0),vector(0,1,0),(mono?(m2h?"M2BH":"M3BH"):"M4BH"),25,"HW H"~(i+1)~(mono?(m2h?" hinge bolt - M2x25 button head, nut in the +Y ear":" hinge bolt - M3x25 button head, nut in the +Y ear"):" hinge screw - M4x25 button head"));
    turn(context,sub+"hingeScrewTurn",hs,a);
    if(mono) {
-    var hn=nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");
+    var hn=m2h?nutHW(context,sub+"hingeNut",vector(25,10.4,0),vector(0,1,0),4.0,1.6,1.0,"HW H"~(i+1)~" hinge nut - M2 hex"):nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");
     turn(context,sub+"hingeNutTurn",hn,a);
    }
   }
@@ -807,6 +811,7 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
   annotation {"Name":"V6 weight reduction (mode 5 only)","Default":false} definition.v6 is boolean;
   annotation {"Name":"Thin fin T: 1.2 mm skin, no ribs (mode 5 only)","Default":false} definition.thinfin is boolean;
   annotation {"Name":"Fin without ribs: friend V5 fin + our hinge root (mode 5 only)","Default":false} definition.noribs is boolean;
+  annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;
   annotation {"Name":"Head cup fixes after the first print (wide servo arms, thin ledge, no nut recess, cable slot beside the servo)","Default":false} definition.headfix is boolean;
  }
  {
@@ -823,7 +828,7 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
  }
  stage="base feature";
  camKickBrake(context,id+"brake",{"opening":definition.opening,"release":definition.release,"cords":false,
-  "compact":definition.compact,"direct":definition.mode==3,"flip":definition.mode>=4,"mono":definition.mode==5,"v6":definition.mode==5 && definition.v6,"thinfin":definition.mode==5 && definition.thinfin,"noribs":definition.mode==5 && definition.noribs,"hardware":definition.hardware,"tubes":definition.tubes && definition.mode!=5});
+  "compact":definition.compact,"direct":definition.mode==3,"flip":definition.mode>=4,"mono":definition.mode==5,"v6":definition.mode==5 && definition.v6,"thinfin":definition.mode==5 && definition.thinfin,"noribs":definition.mode==5 && definition.noribs,"hingem2":definition.mode==5 && definition.hingem2,"hardware":definition.hardware,"tubes":definition.tubes && definition.mode!=5});
  stage="base query";
  var baseBodies=qUnion(evaluateQuery(context,qBodyType(qEverything(EntityType.BODY),BodyType.SOLID)));
  var rotor=solid(id+"brake"+"rotorShaft");

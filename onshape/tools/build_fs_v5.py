@@ -520,6 +520,23 @@ P('  annotation {"Name":"Thin fin T: 1.2 mm skin, no ribs (mode 5 only)","Defaul
   '  annotation {"Name":"Thin fin T: 1.2 mm skin, no ribs (mode 5 only)","Default":false} definition.thinfin is boolean;\n  annotation {"Name":"Fin without ribs: friend V5 fin + our hinge root (mode 5 only)","Default":false} definition.noribs is boolean;\n')
 P('  if(mono && !thin) {\n   // spine: z 4..20.5', '  if(mono && !thin && !noribs) {\n   // spine: z 4..20.5')
 
+
+# ================================================================== M2 hinge pin option (2026-12-07): O2.2 holes in the ears and the fin barrel, M2 nut slot, M2x25 + M2 nut
+P('  annotation { "Name" : "Fin without ribs (friend V5 fin + our hinge root)", "Default" : false }\n  definition.noribs is boolean;',
+  '  annotation { "Name" : "Fin without ribs (friend V5 fin + our hinge root)", "Default" : false }\n  definition.noribs is boolean;\n  annotation { "Name" : "M2 hinge pin (instead of M3)", "Default" : false }\n  definition.hingem2 is boolean;')
+P(' var noribs=mono && definition.noribs;\n', ' var noribs=mono && definition.noribs;\n var m2h=mono && definition.hingem2;\n')
+P('"noribs":definition.mode==5 && definition.noribs,', '"noribs":definition.mode==5 && definition.noribs,"hingem2":definition.mode==5 && definition.hingem2,')
+P('  annotation {"Name":"Fin without ribs: friend V5 fin + our hinge root (mode 5 only)","Default":false} definition.noribs is boolean;\n',
+  '  annotation {"Name":"Fin without ribs: friend V5 fin + our hinge root (mode 5 only)","Default":false} definition.noribs is boolean;\n  annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;\n')
+P('(mono?M3_CLR:(j==0?M4_CLR:M4_PILOT))', '(mono?(m2h?1.1:M3_CLR):(j==0?M4_CLR:M4_PILOT))')
+P('    subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));',
+  '    if(m2h) subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.85,27.15,10.3,12.2,-2.5,5.0,0*degree));   // M2 nut (4.0 AF, 1.6 thick)\n    else subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));')
+P('yc(context,sub+"leafTool",mono?M3_CLR:M4_CLR,-7.5,7.5)', 'yc(context,sub+"leafTool",mono?(m2h?1.1:M3_CLR):M4_CLR,-7.5,7.5)')
+P('(mono?"M3BH":"M4BH"),25,"HW H"~(i+1)~(mono?" hinge bolt - M3x25 button head, nut in the +Y ear":',
+  '(mono?(m2h?"M2BH":"M3BH"):"M4BH"),25,"HW H"~(i+1)~(mono?(m2h?" hinge bolt - M2x25 button head, nut in the +Y ear":" hinge bolt - M3x25 button head, nut in the +Y ear"):')
+P('    var hn=nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");',
+  '    var hn=m2h?nutHW(context,sub+"hingeNut",vector(25,10.4,0),vector(0,1,0),4.0,1.6,1.0,"HW H"~(i+1)~" hinge nut - M2 hex"):nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");')
+
 KEEP_FEATURE = r"""
 
 // Keep only the module housing ("C ...") and the fins ("P1".."P4 ..."): deletes every other solid in the part studio.
