@@ -9,6 +9,6 @@
   rides 1.5 mm higher in the rotor slot (`hzh`). Head cup now z 51.9..90.9 (overall 2.6 mm longer); reference tube extended to z 102.6.
 * Checks (offline on Onshape's meshes, both states): no printed part touches another; only the intended overlaps (horn on the spline, horn screw).
   Servo top 0.6 mm under the head floor; horn 0.6 mm from the rotor; servo boss 0.6 mm from the rotor.
-* Fasteners: all M3 (12 radial M3x8 + nuts, 4 M3x25 hinge bolts + nuts) except the servo's own: 2 tab screws and the horn screw.
+* Fasteners (option `m25`, ON in V9, 2026-12-08): all **M2.5** - 12 radial M2.5x8 button head + M2.5 nuts (holes O2.9, hex pockets 5.2 AF), 4 hinge M2.5x25 + M2.5 nuts (holes O2.9, nut slot for 5.0 AF x 2.0); except the servo's own 2 tab screws and its horn screw.
 * Lesson: a part name longer than about 200 characters makes the whole feature fail with no message; keep `label()` names short.
 * To do: measure the real MG90S (tab height from the case top, hole spacing, shaft offset, boss/spline) and the horn, then adjust `mg90s` numbers.

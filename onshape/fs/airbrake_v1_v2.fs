@@ -135,6 +135,12 @@ function screwHW(context is Context, id is Id, p is Vector, d is Vector, kind is
         hh = 1.3;
         sr = 1.0;
     }
+    if (kind == "M25BH")
+    {
+        hr = 2.4;
+        hh = 1.4;
+        sr = 1.25;
+    }
     if (kind == "M4BH")
     {
         hr = 3.8;
@@ -193,6 +199,15 @@ function radialBoltHW(context is Context, id is Id, az is ValueWithUnits, z is n
     var d = vector(cos(az), sin(az), 0);
     screwHW(context, id + "bolt", vector(0, 0, z) + 33.02 * d, -d, "M3BH", 8, "HW " ~ name ~ " bolt - M3x8 button head");
     nutHW(context, id + "nutHW", vector(0, 0, z) + (nutIn + 0.1) * d, d, 5.5, 2.4, 1.5, "HW " ~ name ~ " nut - M3 hex");
+}
+
+// Radial bolt + nut references, M3 or M2.5.
+function radialBoltHWs(context is Context, id is Id, az is ValueWithUnits, z is number, nutIn is number, name is string, m25 is boolean)
+{
+    if (!m25) { radialBoltHW(context, id, az, z, nutIn, name); return; }
+    var d = vector(cos(az), sin(az), 0);
+    screwHW(context, id + "bolt", vector(0, 0, z) + 33.02 * d, -d, "M25BH", 8, "HW " ~ name ~ " bolt - M2.5x8 button head");
+    nutHW(context, id + "nutHW", vector(0, 0, z) + (nutIn + 0.1) * d, d, 5.0, 2.0, 1.25, "HW " ~ name ~ " nut - M2.5 hex");
 }
 
 // V5.3: 45 deg lead-in chamfer on an outer bottom edge (radius r, height z, size c): cut a revolved triangle.
@@ -256,6 +271,8 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   definition.noribs is boolean;
   annotation { "Name" : "M2 hinge pin (instead of M3)", "Default" : false }
   definition.hingem2 is boolean;
+  annotation { "Name" : "M2.5 bolts and nuts (instead of M3)", "Default" : false }
+  definition.m25 is boolean;
   annotation { "Name" : "Show fastener hardware", "Default" : true }
   definition.hardware is boolean;
   annotation { "Name" : "Show BT80 tube references and cut-out pieces", "Default" : true }
@@ -270,6 +287,7 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
  var thin=mono && definition.thinfin;
  var noribs=mono && definition.noribs;
  var m2h=mono && definition.hingem2;
+ var m25=mono && definition.m25;
  // V2: the outer skin group (housing wall, fins, hook, stops) moves in 0.72 mm so the fin outer face is 64.6 mm OD
  // and the glued 0.52 mm BT80 cut-out brings it back to 66.04 mm.
  var dr=mono?-0.82:(compact?-0.72:0);
@@ -402,10 +420,11 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
    var ear=yc(context,sub+("ear"~j),mono?4.9:5.2,y0,y1);
    var arm=radialBox(context,sub+("arm"~j),20.5,28.5,y0,y1,-15,15,0*degree);
    opBoolean(context,sub+("earJoin"~j),{"tools":qUnion([ear,arm]),"operationType":BooleanOperationType.UNION});
-   subtract(context,sub+("earBore"~j),ear,yc(context,sub+("earTool"~j),(mono?(m2h?1.1:M3_CLR):(j==0?M4_CLR:M4_PILOT)),y0-.1,y1+.1));
+   subtract(context,sub+("earBore"~j),ear,yc(context,sub+("earTool"~j),(mono?(m2h?1.1:(m25?1.45:M3_CLR)):(j==0?M4_CLR:M4_PILOT)),y0-.1,y1+.1));
    if(mono && j==1) {
     // M3 nut slot, open on the +Y face of the ear (the nut slides in from the window side).
     if(m2h) subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.85,27.15,10.3,12.2,-2.5,5.0,0*degree));   // M2 nut (4.0 AF, 1.6 thick)
+    else if(m25) subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.35,27.65,9.8,12.2,-3.0,6.0,0*degree));   // M2.5 nut (5.0 AF, 2.0 thick)
     else subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));
    }
    ears=append(ears,ear);
@@ -471,7 +490,7 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   var landing=mono?sector(context,sub+"landing",29,31.5,24,4,4):radialBox(context,sub+"landing",29,32.4+dr,-6,6,4,4,0*degree);
   opBoolean(context,sub+"landingJoin",{"tools":qUnion([panel,landing]),"operationType":BooleanOperationType.UNION});
   subtract(context,sub+"landingFlat",panel,radialBox(context,sub+"landingTool",32.4+dr,35,-6,6,4,4,0*degree));
-  subtract(context,sub+"leafBore",panel,yc(context,sub+"leafTool",mono?(m2h?1.1:M3_CLR):M4_CLR,-7.5,7.5));
+  subtract(context,sub+"leafBore",panel,yc(context,sub+"leafTool",mono?(m2h?1.1:(m25?1.45:M3_CLR)):M4_CLR,-7.5,7.5));
   subtract(context,sub+"earClearA",panel,yc(context,sub+"earClearToolA",5.5,-12.3,-7.7));
   subtract(context,sub+"earClearB",panel,yc(context,sub+"earClearToolB",5.5,7.7,12.3));
   // Set the narrow held tab 2.6 mm inward; retain full thickness with a stepped root.
@@ -497,10 +516,10 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   label(context,panel,"P"~(i+1)~" Cam-driven BT80 panel - solid shell - reinforced root - 90 degree stop",orange);
   // Hinge: M4x25 button-head screw, clearance in the -Y ear and the panel barrel, threads into the +Y ear.
   if(definition.hardware) {
-   var hs=screwHW(context,sub+"hingeScrew",vector(25,-12,0),vector(0,1,0),(mono?(m2h?"M2BH":"M3BH"):"M4BH"),25,"HW H"~(i+1)~(mono?(m2h?" hinge bolt - M2x25 button head, nut in the +Y ear":" hinge bolt - M3x25 button head, nut in the +Y ear"):" hinge screw - M4x25 button head"));
+   var hs=screwHW(context,sub+"hingeScrew",vector(25,-12,0),vector(0,1,0),(mono?(m2h?"M2BH":(m25?"M25BH":"M3BH")):"M4BH"),25,"HW H"~(i+1)~(mono?(m2h?" hinge bolt - M2x25 button head, nut in the +Y ear":(m25?" hinge bolt - M2.5x25 button head, nut in the +Y ear":" hinge bolt - M3x25 button head, nut in the +Y ear")):" hinge screw - M4x25 button head"));
    turn(context,sub+"hingeScrewTurn",hs,a);
    if(mono) {
-    var hn=m2h?nutHW(context,sub+"hingeNut",vector(25,10.4,0),vector(0,1,0),4.0,1.6,1.0,"HW H"~(i+1)~" hinge nut - M2 hex"):nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");
+    var hn=m2h?nutHW(context,sub+"hingeNut",vector(25,10.4,0),vector(0,1,0),4.0,1.6,1.0,"HW H"~(i+1)~" hinge nut - M2 hex"):(m25?nutHW(context,sub+"hingeNut",vector(25,10.0,0),vector(0,1,0),5.0,2.0,1.25,"HW H"~(i+1)~" hinge nut - M2.5 hex"):nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex"));
     turn(context,sub+"hingeNutTurn",hn,a);
    }
   }
@@ -633,9 +652,9 @@ export const camKickBrake = defineFeature(function(context is Context,id is Id,d
   for(var k=0;k<4;k+=1) {
    var v5az=(45+90*k)*degree;var v5s=id+("v5Bolt"~k);
    opBoolean(context,v5s+"boss",{"tools":qUnion([carrier,radialBox(context,v5s+"bossBox",27.6,30.2,-4.2,4.2,7.2,9.6,v5az)]),"operationType":BooleanOperationType.UNION});
-   radialNutPocket(context,v5s+"np",carrier,v5az,12,27.0,3.2,5.7);
-   radialDrill(context,v5s+"clr",carrier,v5az,12,29.5,33.5,M3_CLR);
-   if(definition.hardware) radialBoltHW(context,v5s+"hw",v5az,12,27.6,"module "~(k+1));
+   radialNutPocket(context,v5s+"np",carrier,v5az,12,27.0,3.2,m25?5.2:5.7);
+   radialDrill(context,v5s+"clr",carrier,v5az,12,29.5,33.5,m25?1.45:M3_CLR);
+   if(definition.hardware) radialBoltHWs(context,v5s+"hw",v5az,12,27.6,"module "~(k+1),m25);
   }
   // Keeper towers (on the floor, beside the tail path) and pads over the tail at 90 deg: tail top face z +3.0, pad underside z 3.4 (0.4 mm gap).
   for(var k=0;k<4;k+=1) {
@@ -813,6 +832,7 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
   annotation {"Name":"Fin without ribs: friend V5 fin + our hinge root (mode 5 only)","Default":false} definition.noribs is boolean;
   annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;
   annotation {"Name":"MG90S servo instead of SG90 (mode 5 only; nominal dimensions)","Default":false} definition.mg90s is boolean;
+  annotation {"Name":"M2.5 bolts and nuts instead of M3 (mode 5 only)","Default":false} definition.m25 is boolean;
   annotation {"Name":"Head cup fixes after the first print (wide servo arms, thin ledge, no nut recess, cable slot beside the servo)","Default":false} definition.headfix is boolean;
  }
  {
@@ -829,7 +849,7 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
  }
  stage="base feature";
  camKickBrake(context,id+"brake",{"opening":definition.opening,"release":definition.release,"cords":false,
-  "compact":definition.compact,"direct":definition.mode==3,"flip":definition.mode>=4,"mono":definition.mode==5,"v6":definition.mode==5 && definition.v6,"thinfin":definition.mode==5 && definition.thinfin,"noribs":definition.mode==5 && definition.noribs,"hingem2":definition.mode==5 && definition.hingem2,"hardware":definition.hardware,"tubes":definition.tubes && definition.mode!=5});
+  "compact":definition.compact,"direct":definition.mode==3,"flip":definition.mode>=4,"mono":definition.mode==5,"v6":definition.mode==5 && definition.v6,"thinfin":definition.mode==5 && definition.thinfin,"noribs":definition.mode==5 && definition.noribs,"hingem2":definition.mode==5 && definition.hingem2,"m25":definition.mode==5 && definition.m25,"hardware":definition.hardware,"tubes":definition.tubes && definition.mode!=5});
  stage="base query";
  var baseBodies=qUnion(evaluateQuery(context,qBodyType(qEverything(EntityType.BODY),BodyType.SOLID)));
  var rotor=solid(id+"brake"+"rotorShaft");
@@ -876,7 +896,7 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
   var hz=0.0;   // vertical shift of the head stack (kept as a parameter; 0 after the V5.6 redesign)
   // MG90S option (nominal datasheet values, MEASURE YOUR SERVO): case 2.6 mm taller below the tabs, gear boss 0.9 and spline 1.5 shorter above them.
   // The servo keeps its place (tabs under the ledges); the floor, pockets, lid, sleeve top and tube top move up by fz; the horn rides 1.5 mm higher (hzh).
-  var mg=definition.mg90s;var fz=mg?2.6:0.0;var hzh=mg?1.5:0.0;   // (a part name over ~200 characters makes the feature fail: keep labels short)
+  var mg=definition.mg90s;var fz=mg?2.6:0.0;var hzh=mg?1.5:0.0;var m25=definition.m25;   // (a part name over ~200 characters makes the feature fail: keep labels short)
   var es5=vector(cos(135*degree),sin(135*degree),0);
   // Horn pocket + arm slot open at the top of the hub, with a three-step tapered lead-in (slot +-2.2 widening to +-4.3 mm) so the horn finds the slot and turns the free rotor into line (about +-10 deg).
   var pocket5=cylinderMM(context,id+"v5HornPocket",4.5,35.0,45.0);
@@ -977,7 +997,7 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
   subtract(context,id+"v5Switch",head5,radialBox(context,id+"v5SwitchTool",29.5,33.5,-6,6,75+hz+fz,6,270*degree));
   // Set 1: four radial M3 bolts through the tube and the sleeve wall into nuts in the LID bosses.
   var v5HeadAz=[45,135,250,290];
-  for(var k=0;k<4;k+=1) radialDrill(context,id+("v5HeadClr"~k),head5,v5HeadAz[k]*degree,82+hz+fz,29.0,33.5,M3_CLR);
+  for(var k=0;k<4;k+=1) radialDrill(context,id+("v5HeadClr"~k),head5,v5HeadAz[k]*degree,82+hz+fz,29.0,33.5,m25?1.45:M3_CLR);
   if(definition.v6) {
    // U2: sleeve wall 0.5 mm thinner from the inside (R29.9 -> R30.4) between z 73.1 (above the rims) and 86.0 (below the lid disc, which locates in the full wall),
    // except +-16 deg about the four head bolt axes (45, 135, 250, 290).
@@ -994,9 +1014,9 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
   for(var k=0;k<4;k+=1) {
    var la=v5HeadAz[k]*degree;var ls=id+("v5LidBoss"~k);
    opBoolean(context,ls+"join",{"tools":qUnion([lid5,radialBox(context,ls+"box",24.4,29.6,-3.8,3.8,77.7+hz+fz,8.7,la)]),"operationType":BooleanOperationType.UNION});
-   radialNutPocket(context,ls+"np",lid5,la,82+hz+fz,23.9,3.1,5.7);
-   radialDrill(context,ls+"clr",lid5,la,82+hz+fz,26.5,33.5,M3_CLR);
-   if(definition.hardware) radialBoltHW(context,ls+"hw",la,82+hz+fz,24.4,"head "~(k+1));
+   radialNutPocket(context,ls+"np",lid5,la,82+hz+fz,23.9,3.1,m25?5.2:5.7);
+   radialDrill(context,ls+"clr",lid5,la,82+hz+fz,26.5,33.5,m25?1.45:M3_CLR);
+   if(definition.hardware) radialBoltHWs(context,ls+"hw",la,82+hz+fz,24.4,"head "~(k+1),m25);
   }
   // K1: 0.8 mm recess in the underside of the lid disc inside R23.5 (disc 2.0 -> 1.2 mm); bosses and rim untouched.
   if(definition.v6) subtract(context,id+"v6LidRecess",lid5,cylinderMM(context,id+"v6LidRecessTool",23.5,85.8+hz+fz,87.1+hz+fz));
@@ -1014,9 +1034,9 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
   opBoolean(context,id+"v5PlugJoin",{"tools":qUnion([tr5,tubeMM(context,id+"v5Plug",29.6,26.0,-22.1,-10.2)]),"operationType":BooleanOperationType.UNION});
   for(var k=0;k<4;k+=1) {
    var ta=(45+90*k)*degree;var ts=id+("v5TransBolt"~k);
-   radialNutPocket(context,ts+"np",tr5,ta,-28,25.5,3.1,5.7);
-   radialDrill(context,ts+"clr",tr5,ta,-28,28.0,33.5,M3_CLR);
-   if(definition.hardware) radialBoltHW(context,ts+"hw",ta,-28,26.0,"transition "~(k+1));
+   radialNutPocket(context,ts+"np",tr5,ta,-28,25.5,3.1,m25?5.2:5.7);
+   radialDrill(context,ts+"clr",tr5,ta,-28,28.0,33.5,m25?1.45:M3_CLR);
+   if(definition.hardware) radialBoltHWs(context,ts+"hw",ta,-28,26.0,"transition "~(k+1),m25);
   }
   var cone5=newSketchOnPlane(context,id+"v5ConeSk",{"sketchPlane":plane(vector(0,0,0)*millimeter,vector(0,-1,0),vector(1,0,0))});
   var conePts=[];for(var p5 in [vector(32.2,-33.9),vector(28.15,-69),vector(26.15,-69),vector(30.2,-33.9),vector(32.2,-33.9)]) conePts=append(conePts,p5*millimeter);
@@ -1033,9 +1053,9 @@ export const modularBrake = defineFeature(function(context is Context,id is Id,d
     var tw5=sector(context,id+("v5Win"~k),32.0,34,33.5,-9.2,63.8);
     turn(context,id+("v5WinTurn"~k),tw5,k*90*degree);
     subtract(context,id+("v5WinCut"~k),tube5,tw5);
-    radialDrill(context,id+("v5TubeMod"~k),tube5,(45+90*k)*degree,12,32.0,33.5,M3_CLR);
-    radialDrill(context,id+("v5TubeTr"~k),tube5,(45+90*k)*degree,-28,32.0,33.5,M3_CLR);
-    radialDrill(context,id+("v5TubeHead"~k),tube5,v5HeadAz[k]*degree,82+hz+fz,32.0,33.5,M3_CLR);
+    radialDrill(context,id+("v5TubeMod"~k),tube5,(45+90*k)*degree,12,32.0,33.5,m25?1.45:M3_CLR);
+    radialDrill(context,id+("v5TubeTr"~k),tube5,(45+90*k)*degree,-28,32.0,33.5,m25?1.45:M3_CLR);
+    radialDrill(context,id+("v5TubeHead"~k),tube5,v5HeadAz[k]*degree,82+hz+fz,32.0,33.5,m25?1.45:M3_CLR);
    }
    for(var k=0;k<3;k+=1) radialDrill(context,id+("v5TubeVent"~k),tube5,[0,180,315][k]*degree,75+hz+fz,32.0,33.5,1.5);
    subtract(context,id+"v5TubeUsb",tube5,radialBox(context,id+"v5TubeUsbTool",32.0,33.5,-4.6,4.6,74.3+hz+fz,3.4,90*degree));

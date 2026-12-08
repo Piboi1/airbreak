@@ -545,6 +545,34 @@ P('    var hn=nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.
 P('  annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;\n',
   '  annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;\n  annotation {"Name":"MG90S servo instead of SG90 (mode 5 only; nominal dimensions)","Default":false} definition.mg90s is boolean;\n')
 
+
+# ================================================================== M2.5 fastener option (2026-12-08): all radial bolts and the hinges M2.5 instead of M3
+P('    if (kind == "M4BH")\n    {', '    if (kind == "M25BH")\n    {\n        hr = 2.4;\n        hh = 1.4;\n        sr = 1.25;\n    }\n    if (kind == "M4BH")\n    {')
+P('// V5.3: 45 deg lead-in chamfer on an outer bottom edge', '// Radial bolt + nut references, M3 or M2.5.\nfunction radialBoltHWs(context is Context, id is Id, az is ValueWithUnits, z is number, nutIn is number, name is string, m25 is boolean)\n{\n    if (!m25) { radialBoltHW(context, id, az, z, nutIn, name); return; }\n    var d = vector(cos(az), sin(az), 0);\n    screwHW(context, id + "bolt", vector(0, 0, z) + 33.02 * d, -d, "M25BH", 8, "HW " ~ name ~ " bolt - M2.5x8 button head");\n    nutHW(context, id + "nutHW", vector(0, 0, z) + (nutIn + 0.1) * d, d, 5.0, 2.0, 1.25, "HW " ~ name ~ " nut - M2.5 hex");\n}\n\n// V5.3: 45 deg lead-in chamfer on an outer bottom edge')
+P('definition.mg90s is boolean;\n', 'definition.mg90s is boolean;\n  annotation {"Name":"M2.5 bolts and nuts instead of M3 (mode 5 only)","Default":false} definition.m25 is boolean;\n')
+P('  annotation { "Name" : "M2 hinge pin (instead of M3)", "Default" : false }\n  definition.hingem2 is boolean;',
+  '  annotation { "Name" : "M2 hinge pin (instead of M3)", "Default" : false }\n  definition.hingem2 is boolean;\n  annotation { "Name" : "M2.5 bolts and nuts (instead of M3)", "Default" : false }\n  definition.m25 is boolean;')
+P(' var m2h=mono && definition.hingem2;\n', ' var m2h=mono && definition.hingem2;\n var m25=mono && definition.m25;\n')
+P('"hingem2":definition.mode==5 && definition.hingem2,', '"hingem2":definition.mode==5 && definition.hingem2,"m25":definition.mode==5 && definition.m25,')
+P('(mono?(m2h?1.1:M3_CLR):(j==0?M4_CLR:M4_PILOT))', '(mono?(m2h?1.1:(m25?1.45:M3_CLR)):(j==0?M4_CLR:M4_PILOT))')
+P('mono?(m2h?1.1:M3_CLR):M4_CLR', 'mono?(m2h?1.1:(m25?1.45:M3_CLR)):M4_CLR')
+P('    else subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));',
+  '    else if(m25) subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.35,27.65,9.8,12.2,-3.0,6.0,0*degree));   // M2.5 nut (5.0 AF, 2.0 thick)\n    else subtract(context,sub+"hingeNutCut",ear,radialBox(context,sub+"hingeNutSlot",22.1,27.9,9.2,12.2,-3.3,6.6,0*degree));')
+P('(mono?(m2h?"M2BH":"M3BH"):"M4BH"),25,', '(mono?(m2h?"M2BH":(m25?"M25BH":"M3BH")):"M4BH"),25,')
+P(':" hinge bolt - M3x25 button head, nut in the +Y ear"):', ':(m25?" hinge bolt - M2.5x25 button head, nut in the +Y ear":" hinge bolt - M3x25 button head, nut in the +Y ear")):')
+P(':nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");',
+  ':(m25?nutHW(context,sub+"hingeNut",vector(25,10.0,0),vector(0,1,0),5.0,2.0,1.25,"HW H"~(i+1)~" hinge nut - M2.5 hex"):nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex"));')
+P('   radialNutPocket(context,v5s+"np",carrier,v5az,12,27.0,3.2,5.7);\n   radialDrill(context,v5s+"clr",carrier,v5az,12,29.5,33.5,M3_CLR);\n   if(definition.hardware) radialBoltHW(context,v5s+"hw",v5az,12,27.6,"module "~(k+1));',
+  '   radialNutPocket(context,v5s+"np",carrier,v5az,12,27.0,3.2,m25?5.2:5.7);\n   radialDrill(context,v5s+"clr",carrier,v5az,12,29.5,33.5,m25?1.45:M3_CLR);\n   if(definition.hardware) radialBoltHWs(context,v5s+"hw",v5az,12,27.6,"module "~(k+1),m25);')
+P('radialDrill(context,id+("v5HeadClr"~k),head5,v5HeadAz[k]*degree,82+hz+fz,29.0,33.5,M3_CLR);', 'radialDrill(context,id+("v5HeadClr"~k),head5,v5HeadAz[k]*degree,82+hz+fz,29.0,33.5,m25?1.45:M3_CLR);')
+P('   radialNutPocket(context,ls+"np",lid5,la,82+hz+fz,23.9,3.1,5.7);\n   radialDrill(context,ls+"clr",lid5,la,82+hz+fz,26.5,33.5,M3_CLR);\n   if(definition.hardware) radialBoltHW(context,ls+"hw",la,82+hz+fz,24.4,"head "~(k+1));',
+  '   radialNutPocket(context,ls+"np",lid5,la,82+hz+fz,23.9,3.1,m25?5.2:5.7);\n   radialDrill(context,ls+"clr",lid5,la,82+hz+fz,26.5,33.5,m25?1.45:M3_CLR);\n   if(definition.hardware) radialBoltHWs(context,ls+"hw",la,82+hz+fz,24.4,"head "~(k+1),m25);')
+P('   radialNutPocket(context,ts+"np",tr5,ta,-28,25.5,3.1,5.7);\n   radialDrill(context,ts+"clr",tr5,ta,-28,28.0,33.5,M3_CLR);\n   if(definition.hardware) radialBoltHW(context,ts+"hw",ta,-28,26.0,"transition "~(k+1));',
+  '   radialNutPocket(context,ts+"np",tr5,ta,-28,25.5,3.1,m25?5.2:5.7);\n   radialDrill(context,ts+"clr",tr5,ta,-28,28.0,33.5,m25?1.45:M3_CLR);\n   if(definition.hardware) radialBoltHWs(context,ts+"hw",ta,-28,26.0,"transition "~(k+1),m25);')
+P('    radialDrill(context,id+("v5TubeMod"~k),tube5,(45+90*k)*degree,12,32.0,33.5,M3_CLR);\n    radialDrill(context,id+("v5TubeTr"~k),tube5,(45+90*k)*degree,-28,32.0,33.5,M3_CLR);\n    radialDrill(context,id+("v5TubeHead"~k),tube5,v5HeadAz[k]*degree,82+hz+fz,32.0,33.5,M3_CLR);',
+  '    radialDrill(context,id+("v5TubeMod"~k),tube5,(45+90*k)*degree,12,32.0,33.5,m25?1.45:M3_CLR);\n    radialDrill(context,id+("v5TubeTr"~k),tube5,(45+90*k)*degree,-28,32.0,33.5,m25?1.45:M3_CLR);\n    radialDrill(context,id+("v5TubeHead"~k),tube5,v5HeadAz[k]*degree,82+hz+fz,32.0,33.5,m25?1.45:M3_CLR);')
+P('  var mg=definition.mg90s;var fz=mg?2.6:0.0;var hzh=mg?1.5:0.0;', '  var mg=definition.mg90s;var fz=mg?2.6:0.0;var hzh=mg?1.5:0.0;var m25=definition.m25;')
+
 KEEP_FEATURE = r"""
 
 // Keep only the module housing ("C ...") and the fins ("P1".."P4 ..."): deletes every other solid in the part studio.
