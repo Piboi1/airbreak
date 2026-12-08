@@ -162,6 +162,9 @@ P('"flip":definition.mode==4,"hardware":definition.hardware,"tubes":definition.t
 V5MODE = r""" if(definition.mode==5) {
   stage="v5 rotor top";
   var hz=0.0;   // vertical shift of the head stack (kept as a parameter; 0 after the V5.6 redesign)
+  // MG90S option (nominal datasheet values, MEASURE YOUR SERVO): case 2.6 mm taller below the tabs, gear boss 0.9 and spline 1.5 shorter above them.
+  // The servo keeps its place (tabs under the ledges); the floor, pockets, lid, sleeve top and tube top move up by fz; the horn rides 1.5 mm higher (hzh).
+  var mg=definition.mg90s;var fz=mg?2.6:0.0;var hzh=mg?1.5:0.0;   // (a part name over ~200 characters makes the feature fail: keep labels short)
   var es5=vector(cos(135*degree),sin(135*degree),0);
   // Horn pocket + arm slot open at the top of the hub, with a three-step tapered lead-in (slot +-2.2 widening to +-4.3 mm) so the horn finds the slot and turns the free rotor into line (about +-10 deg).
   var pocket5=cylinderMM(context,id+"v5HornPocket",4.5,41.3,45.0);
@@ -180,7 +183,7 @@ V5MODE = r""" if(definition.mode==5) {
   if(definition.hardware)
    screwHW(context,id+"v5HornScrew",vector(0,0,41.5),vector(0,0,1),"M2BH",6,"HW horn screw - M2x6 (the one supplied with the servo), fitted from below while the head is out");
   stage="v5 servo";
-  var sBody5=radialBox(context,id+"v5ServoBody",-6.5,16.0,-6.1,6.1,45.2+hz,22.7,135*degree);
+  var sBody5=radialBox(context,id+"v5ServoBody",-6.5,16.0,-6.1,6.1,45.2+hz,mg?25.3:22.7,135*degree);
   var sTab5=radialBox(context,id+"v5ServoTab",-11.5,21.0,-5.9,5.9,49.4+hz,2.5,135*degree);
   var sSpl5=cylinderMM(context,id+"v5Spline",2.4,41.5,45.2);
   try { opBoolean(context,id+"v5ServoJoin",{"tools":qUnion([sBody5,sTab5,sSpl5]),"operationType":BooleanOperationType.UNION}); } catch { throw regenError("Boolean failed at " ~ id+"v5ServoJoin"); }
@@ -192,7 +195,7 @@ V5MODE = r""" if(definition.mode==5) {
   stage="v5 head";
   // ---- HEAD cup: sleeve R29.9..32.2, floor under the electronics, two servo ledge posts hanging into the housing top at 135 / 315 deg.
   var head5=tubeMM(context,id+"v5Sleeve",32.2,29.9,59.0,88.3);
-  opBoolean(context,id+"v5FloorJoin",{"tools":qUnion([head5,cylinderMM(context,id+"v5HeadFloor",30.1,68.5+hz,70.3+hz)]),"operationType":BooleanOperationType.UNION});
+  opBoolean(context,id+"v5FloorJoin",{"tools":qUnion([head5,cylinderMM(context,id+"v5HeadFloor",30.1,68.5+hz+fz,70.3+hz+fz)]),"operationType":BooleanOperationType.UNION});
   for(var k=0;k<2;k+=1) {
    var pa=(135+180*k)*degree;var ps5=id+("v5Post"~k);
    var postLow;var postUp;var ledge5;
@@ -200,12 +203,12 @@ V5MODE = r""" if(definition.mode==5) {
     // V5.7 (arm broke at the cup): each arm is a wide curved web (+-11 deg, about 10 mm across) buried 1.1 mm into the sleeve wall for its whole 18 mm height.
     postLow=sector(context,ps5+"low",25.5,28.9,11,51.9+hz,7.6-hz);
     turn(context,ps5+"lowT",postLow,pa);
-    postUp=sector(context,ps5+"up",25.5,31.0,11,59.0,11.0+hz);
+    postUp=sector(context,ps5+"up",25.5,31.0,11,59.0,11.0+hz+fz);
     turn(context,ps5+"upT",postUp,pa);
     ledge5=radialBox(context,ps5+"ledge",k==0?16.3:6.8,28.0,-4.5,4.5,51.9+hz,3.1,pa);   // V5.8: ledge top lowered 1.2 mm (z 55.0)
    } else {
     postLow=radialBox(context,ps5+"low",25.5,28.9,-3.5,3.5,51.9+hz,7.6-hz,pa);
-    postUp=radialBox(context,ps5+"up",25.5,30.1,-3.5,3.5,59.0,11.0+hz,pa);
+    postUp=radialBox(context,ps5+"up",25.5,30.1,-3.5,3.5,59.0,11.0+hz+fz,pa);
     ledge5=radialBox(context,ps5+"ledge",k==0?16.3:6.8,28.9,-3.5,3.5,51.9+hz,4.3,pa);
    }
    opBoolean(context,ps5+"join",{"tools":qUnion([head5,postLow,postUp,ledge5]),"operationType":BooleanOperationType.UNION});
@@ -231,13 +234,13 @@ V5MODE = r""" if(definition.mode==5) {
    }
   }
   // Servo cable slot through the floor. V5.10: moved from R2..10 (directly over the servo body) to x -20.8..-17.3, y 3.5..11.5 (CAD frame): beside the servo corner, over neither the servo body nor a ledge, clear of the pocket rims.
-  if(definition.headfix) subtract(context,id+"v5CableSlot",head5,radialBox(context,id+"v5CableTool",-20.8,-17.3,3.5,11.5,68.4+hz,2,0*degree));
-  else subtract(context,id+"v5CableSlot",head5,radialBox(context,id+"v5CableTool",2,10,-1.75,1.75,68.4+hz,2,135*degree));
+  if(definition.headfix) subtract(context,id+"v5CableSlot",head5,radialBox(context,id+"v5CableTool",-20.8,-17.3,3.5,11.5,68.4+hz+fz,2,0*degree));
+  else subtract(context,id+"v5CableSlot",head5,radialBox(context,id+"v5CableTool",2,10,-1.75,1.75,68.4+hz+fz,2,135*degree));
   if(definition.v6) {
    // U1: two O14 holes through the head floor, inside the Mercury and battery pockets, clear of the rims, the servo ledges and the cable slot.
    var u1=[[8,9],[-10,-12]];
    for(var uk=0;uk<2;uk+=1) {
-    var uh=cylinderMM(context,id+("v6FloorHole"~uk),7.0,68.0+hz,70.8+hz);
+    var uh=cylinderMM(context,id+("v6FloorHole"~uk),7.0,68.0+hz+fz,70.8+hz+fz);
     opTransform(context,id+("v6FloorHoleMove"~uk),{"bodies":uh,"transform":transform(vector(u1[uk][0],u1[uk][1],0)*millimeter)});
     subtract(context,id+("v6FloorHoleCut"~uk),head5,uh);
    }
@@ -246,46 +249,46 @@ V5MODE = r""" if(definition.mode==5) {
   var v5Comp=[[-21.4,21.4,-20.4,-1.0,12.4],[-15.4,15.4,0.0,17.3,11.2],[-12.9,12.9,18.1,26.5,15.4]];
   for(var k=0;k<3;k+=1) {
    var c5=v5Comp[k];
-   var rim5=radialBox(context,id+("v5Rim"~k),c5[0]-.8,c5[1]+.8,c5[2]-.8,c5[3]+.8,70.3+hz,2.7,0*degree);
-   subtract(context,id+("v5RimCut"~k),rim5,radialBox(context,id+("v5RimTool"~k),c5[0],c5[1],c5[2],c5[3],70.2+hz,3,0*degree));
+   var rim5=radialBox(context,id+("v5Rim"~k),c5[0]-.8,c5[1]+.8,c5[2]-.8,c5[3]+.8,70.3+hz+fz,2.7,0*degree);
+   subtract(context,id+("v5RimCut"~k),rim5,radialBox(context,id+("v5RimTool"~k),c5[0],c5[1],c5[2],c5[3],70.2+hz+fz,3,0*degree));
    opBoolean(context,id+("v5RimJoin"~k),{"tools":qUnion([head5,rim5]),"operationType":BooleanOperationType.UNION});
   }
   // Vents (static pressure for the Mercury), USB-C window and switch slot: provisional positions, also cut in the tube.
-  for(var k=0;k<3;k+=1) radialDrill(context,id+("v5Vent"~k),head5,[0,180,315][k]*degree,75+hz,29.5,33.5,1.5);
-  subtract(context,id+"v5Usb",head5,radialBox(context,id+"v5UsbTool",29.5,33.5,-4.6,4.6,74.3+hz,3.4,90*degree));
-  subtract(context,id+"v5Switch",head5,radialBox(context,id+"v5SwitchTool",29.5,33.5,-6,6,75+hz,6,270*degree));
+  for(var k=0;k<3;k+=1) radialDrill(context,id+("v5Vent"~k),head5,[0,180,315][k]*degree,75+hz+fz,29.5,33.5,1.5);
+  subtract(context,id+"v5Usb",head5,radialBox(context,id+"v5UsbTool",29.5,33.5,-4.6,4.6,74.3+hz+fz,3.4,90*degree));
+  subtract(context,id+"v5Switch",head5,radialBox(context,id+"v5SwitchTool",29.5,33.5,-6,6,75+hz+fz,6,270*degree));
   // Set 1: four radial M3 bolts through the tube and the sleeve wall into nuts in the LID bosses.
   var v5HeadAz=[45,135,250,290];
-  for(var k=0;k<4;k+=1) radialDrill(context,id+("v5HeadClr"~k),head5,v5HeadAz[k]*degree,82+hz,29.0,33.5,M3_CLR);
+  for(var k=0;k<4;k+=1) radialDrill(context,id+("v5HeadClr"~k),head5,v5HeadAz[k]*degree,82+hz+fz,29.0,33.5,M3_CLR);
   if(definition.v6) {
    // U2: sleeve wall 0.5 mm thinner from the inside (R29.9 -> R30.4) between z 73.1 (above the rims) and 86.0 (below the lid disc, which locates in the full wall),
    // except +-16 deg about the four head bolt axes (45, 135, 250, 290).
    var u2=[[90,29],[192.5,41.5],[270,4],[347.5,41.5]];
    for(var uk=0;uk<4;uk+=1) {
-    var ws=sector(context,id+("v6WallRelief"~uk),29.0,30.4,u2[uk][1],73.1+hz,12.9);
+    var ws=sector(context,id+("v6WallRelief"~uk),29.0,30.4,u2[uk][1],73.1+hz+fz,12.9);
     turn(context,id+("v6WallReliefTurn"~uk),ws,u2[uk][0]*degree);
     subtract(context,id+("v6WallReliefCut"~uk),head5,ws);
    }
   }
   label(context,head5,"H V5 head cup - sleeve, floor, servo ledges, electronics pockets (reusable)",[.2,.45,.75]);
   // ---- LID: disc under the top of the sleeve, four bosses with hexagon nut pockets open to the inside. The set-1 bolts clamp sleeve and lid.
-  var lid5=cylinderMM(context,id+"v5Lid",29.7,86.3+hz,88.3+hz);
+  var lid5=cylinderMM(context,id+"v5Lid",29.7,86.3+hz+fz,88.3+hz+fz);
   for(var k=0;k<4;k+=1) {
    var la=v5HeadAz[k]*degree;var ls=id+("v5LidBoss"~k);
-   opBoolean(context,ls+"join",{"tools":qUnion([lid5,radialBox(context,ls+"box",24.4,29.6,-3.8,3.8,77.7+hz,8.7,la)]),"operationType":BooleanOperationType.UNION});
-   radialNutPocket(context,ls+"np",lid5,la,82+hz,23.9,3.1,5.7);
-   radialDrill(context,ls+"clr",lid5,la,82+hz,26.5,33.5,M3_CLR);
-   if(definition.hardware) radialBoltHW(context,ls+"hw",la,82+hz,24.4,"head "~(k+1));
+   opBoolean(context,ls+"join",{"tools":qUnion([lid5,radialBox(context,ls+"box",24.4,29.6,-3.8,3.8,77.7+hz+fz,8.7,la)]),"operationType":BooleanOperationType.UNION});
+   radialNutPocket(context,ls+"np",lid5,la,82+hz+fz,23.9,3.1,5.7);
+   radialDrill(context,ls+"clr",lid5,la,82+hz+fz,26.5,33.5,M3_CLR);
+   if(definition.hardware) radialBoltHW(context,ls+"hw",la,82+hz+fz,24.4,"head "~(k+1));
   }
   // K1: 0.8 mm recess in the underside of the lid disc inside R23.5 (disc 2.0 -> 1.2 mm); bosses and rim untouched.
-  if(definition.v6) subtract(context,id+"v6LidRecess",lid5,cylinderMM(context,id+"v6LidRecessTool",23.5,85.8+hz,87.1+hz));
+  if(definition.v6) subtract(context,id+"v6LidRecess",lid5,cylinderMM(context,id+"v6LidRecessTool",23.5,85.8+hz+fz,87.1+hz+fz));
   label(context,lid5,"K V5 head lid - four nut bosses, held by the set-1 bolts",[.2,.45,.75]);
   // Electronics (references): Mercury V1 30 x 16.9 x 10.8, regulator 25 x 15 x 8 stood on its edge, Spektrum 300 mAh 2S 42 x 19 x 12.
-  var batt5=radialBox(context,id+"v5Battery",-21,21,-20.2,-1.2,70.6+hz,12,0*degree);
+  var batt5=radialBox(context,id+"v5Battery",-21,21,-20.2,-1.2,70.6+hz+fz,12,0*degree);
   label(context,batt5,"E4 Servo battery Spektrum 300 mAh 2S LiPo REFERENCE (42 x 19 x 12, as listed - measure yours)",[.95,.83,.36]);
-  var merc5=radialBox(context,id+"v5Mercury",-15,15,0.2,17.1,70.6+hz,10.8,0*degree);
+  var merc5=radialBox(context,id+"v5Mercury",-15,15,0.2,17.1,70.6+hz+fz,10.8,0*degree);
   label(context,merc5,"E2 Mercury V1 altimeter REFERENCE (30 x 16.9 x 10.8)",[.55,.35,.75]);
-  var reg5=radialBox(context,id+"v5Regulator",-12.5,12.5,18.3,26.3,70.6+hz,15,0*degree);
+  var reg5=radialBox(context,id+"v5Regulator",-12.5,12.5,18.3,26.3,70.6+hz+fz,15,0*degree);
   label(context,reg5,"E3 5 V 3 A regulator REFERENCE (placeholder 25 x 15 x 8, stood on its 8 mm edge)",[.94,.54,.63]);
   stage="v5 transition";
   // ---- TRANSITION, BT80 side only: plug (module seat), shoulder inside the tube, set-3 nut pockets. Cone is a placeholder; the BT70 side is not designed here.
@@ -307,18 +310,18 @@ V5MODE = r""" if(definition.mode==5) {
   if(definition.tubes) {
    stage="v5 tube";
    // ---- reference BT80 tube: one piece, four windows 67 deg x 63.8 mm, 12 clearance holes, vents, USB-C window and switch slot.
-   var tube5=tubeMM(context,id+"v5Tube",33.02,32.51,-34,100);
+   var tube5=tubeMM(context,id+"v5Tube",33.02,32.51,-34,100+fz);
    for(var k=0;k<4;k+=1) {
     var tw5=sector(context,id+("v5Win"~k),32.0,34,33.5,-9.2,63.8);
     turn(context,id+("v5WinTurn"~k),tw5,k*90*degree);
     subtract(context,id+("v5WinCut"~k),tube5,tw5);
     radialDrill(context,id+("v5TubeMod"~k),tube5,(45+90*k)*degree,12,32.0,33.5,M3_CLR);
     radialDrill(context,id+("v5TubeTr"~k),tube5,(45+90*k)*degree,-28,32.0,33.5,M3_CLR);
-    radialDrill(context,id+("v5TubeHead"~k),tube5,v5HeadAz[k]*degree,82+hz,32.0,33.5,M3_CLR);
+    radialDrill(context,id+("v5TubeHead"~k),tube5,v5HeadAz[k]*degree,82+hz+fz,32.0,33.5,M3_CLR);
    }
-   for(var k=0;k<3;k+=1) radialDrill(context,id+("v5TubeVent"~k),tube5,[0,180,315][k]*degree,75+hz,32.0,33.5,1.5);
-   subtract(context,id+"v5TubeUsb",tube5,radialBox(context,id+"v5TubeUsbTool",32.0,33.5,-4.6,4.6,74.3+hz,3.4,90*degree));
-   subtract(context,id+"v5TubeSwitch",tube5,radialBox(context,id+"v5TubeSwitchTool",32.0,33.5,-6,6,75+hz,6,270*degree));
+   for(var k=0;k<3;k+=1) radialDrill(context,id+("v5TubeVent"~k),tube5,[0,180,315][k]*degree,75+hz+fz,32.0,33.5,1.5);
+   subtract(context,id+"v5TubeUsb",tube5,radialBox(context,id+"v5TubeUsbTool",32.0,33.5,-4.6,4.6,74.3+hz+fz,3.4,90*degree));
+   subtract(context,id+"v5TubeSwitch",tube5,radialBox(context,id+"v5TubeSwitchTool",32.0,33.5,-6,6,75+hz+fz,6,270*degree));
    label(context,tube5,"REF BT80 tube - one piece: 4 windows, 12 M3 clearance holes (4 head z 82, 4 module z 12, 4 transition z -28), 3 vents, USB-C window and switch slot (provisional) - cut once from the real tube",TUBE_TAN);
   }
   return;
@@ -403,19 +406,19 @@ P('''  var pocket5=cylinderMM(context,id+"v5HornPocket",4.5,41.3,45.0);
 P('qUnion([pocket5,slot5,lead5a,lead5b,lead5c])','qUnion([pocket5,slot5,lead5a,lead5b,lead5c,cbore5,cstep5a,cstep5b])')
 P('''  var hornHub5=cylinderMM(context,id+"v5HornHub",4,41.5,43.3);
   var hornArm5=radialBox(context,id+"v5HornArm",0,11,-1.7,1.7,41.5,1.8,0*degree);''',
-'''  var hornHub5=cylinderMM(context,id+"v5HornHub",3.9,36.9+hz,40.4+hz);
-  var hornArm5=radialBox(context,id+"v5HornArm",0,11,-1.7,1.7,36.9+hz,1.8,0*degree);''')
-P('screwHW(context,id+"v5HornScrew",vector(0,0,41.5),vector(0,0,1),"M2BH",6,','screwHW(context,id+"v5HornScrew",vector(0,0,36.9+hz),vector(0,0,1),"M2BH",6,')
+'''  var hornHub5=cylinderMM(context,id+"v5HornHub",3.9,36.9+hz+hzh,40.4+hz+hzh);
+  var hornArm5=radialBox(context,id+"v5HornArm",0,11,-1.7,1.7,36.9+hz+hzh,1.8,0*degree);''')
+P('screwHW(context,id+"v5HornScrew",vector(0,0,41.5),vector(0,0,1),"M2BH",6,','screwHW(context,id+"v5HornScrew",vector(0,0,36.9+hz+hzh),vector(0,0,1),"M2BH",6,')
 P('''  var sSpl5=cylinderMM(context,id+"v5Spline",2.4,41.5,45.2);
   try { opBoolean(context,id+"v5ServoJoin",{"tools":qUnion([sBody5,sTab5,sSpl5]),''',
-'''  var sSpl5=cylinderMM(context,id+"v5Spline",2.4,36.7+hz,45.2+hz);
-  var sBoss5=cylinderMM(context,id+"v5GearBoss",5.9,40.7+hz,45.2+hz);
+'''  var sSpl5=cylinderMM(context,id+"v5Spline",2.4,36.7+hz+hzh,45.2+hz);
+  var sBoss5=cylinderMM(context,id+"v5GearBoss",5.9,40.7+hz+(mg?0.9:0.0),45.2+hz);
   try { opBoolean(context,id+"v5ServoJoin",{"tools":qUnion([sBody5,sTab5,sSpl5,sBoss5]),''')
 P('label(context,sBody5,"E SG90 servo REFERENCE - shaft down, flange screwed to the two head ledges - measure your servo",[.35,.38,.43]);',
-  'label(context,sBody5,"E SG90 servo REFERENCE - shaft down, gear boss O11.8 x 4.5 and 4 mm spline modelled (typical SG90: MEASURE YOURS), flange screwed to the two head ledges",[.35,.38,.43]);')
+  'label(context,sBody5,mg?"E MG90S servo REFERENCE - nominal dims, case 2.6 mm taller below the tabs - MEASURE YOURS":"E SG90 servo REFERENCE - shaft down, gear boss O11.8 x 4.5 and 4 mm spline modelled (typical SG90: MEASURE YOURS), flange screwed to the two head ledges",[.35,.38,.43]);')
 # head sleeve a little smaller, with a lower-edge chamfer; module lower edge chamfer
 P('var head5=tubeMM(context,id+"v5Sleeve",32.2,29.9,59.0,88.3);',
-  '''var head5=tubeMM(context,id+"v5Sleeve",31.95,29.9,59.0,88.3+hz);
+  '''var head5=tubeMM(context,id+"v5Sleeve",31.95,29.9,59.0,88.3+hz+fz);
   v5Chamfer(context,id+"v5SleeveCh",head5,31.95,59.0,0.8);''')
 P('''  subtract(context,id+"v5BaseTrim",carrier,cylinderMM(context,id+"v5BaseTrimTool",40,-20,-10));''',
   '''  subtract(context,id+"v5BaseTrim",carrier,cylinderMM(context,id+"v5BaseTrimTool",40,-20,-10));
@@ -536,6 +539,11 @@ P('(mono?"M3BH":"M4BH"),25,"HW H"~(i+1)~(mono?" hinge bolt - M3x25 button head, 
   '(mono?(m2h?"M2BH":"M3BH"):"M4BH"),25,"HW H"~(i+1)~(mono?(m2h?" hinge bolt - M2x25 button head, nut in the +Y ear":" hinge bolt - M3x25 button head, nut in the +Y ear"):')
 P('    var hn=nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");',
   '    var hn=m2h?nutHW(context,sub+"hingeNut",vector(25,10.4,0),vector(0,1,0),4.0,1.6,1.0,"HW H"~(i+1)~" hinge nut - M2 hex"):nutHW(context,sub+"hingeNut",vector(25,9.7,0),vector(0,1,0),5.5,2.4,1.5,"HW H"~(i+1)~" hinge nut - M3 hex");')
+
+
+# ================================================================== MG90S option (2026-12-08)
+P('  annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;\n',
+  '  annotation {"Name":"M2 hinge pin instead of M3 (mode 5 only)","Default":false} definition.hingem2 is boolean;\n  annotation {"Name":"MG90S servo instead of SG90 (mode 5 only; nominal dimensions)","Default":false} definition.mg90s is boolean;\n')
 
 KEEP_FEATURE = r"""
 
