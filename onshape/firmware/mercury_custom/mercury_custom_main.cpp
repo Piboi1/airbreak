@@ -5,7 +5,8 @@
 //  * sends the airbrake command 20 times a second over ESP-NOW to the airbrake ESP32 (airbrake_servo_rx), which answers with its position
 //  * logs every sample to flash (LittleFS, CSV, one file per flight); download over Wi-Fi or the Serial Monitor
 //  * Wi-Fi page: join "MERCURY-AB" (password mercury123), open 192.168.4.1: live status, test open/close, target height, logs
-//  * Serial Monitor 115200: o / c test, tNNN target height (m), l list logs, dN dump log N, x delete all logs, r reset pad altitude
+//  * Serial Monitor 115200: o / c test, tNNN target height (m), l list logs, dN dump log N, x delete all logs, r reset pad altitude,
+//    b bench test mode on/off (airbrake opens at DBG_OPEN_M, 2 m), hN.N simulate a height in bench test mode, h alone = sensor again
 // Works with ESP32 Arduino core 2.x and 3.x. No extra libraries.
 #include <Arduino.h>
 #include <Wire.h>
@@ -27,12 +28,15 @@ AbState state = AB_PAD;
 float p0 = 101325, h = 0, v = 0, hMax = 0, aEst = 0;      // pad pressure, height above pad (m), vertical speed (m/s), max height, accel estimate
 uint32_t tLaunch = 0, tBurnout = 0, tLast = 0, tLandCheck = 0;
 int brakePct = 0, testPct = -1;                           // commanded airbrake %, ground test override
+bool dbg = false;                                          // bench test mode (open at DBG_OPEN_M), always off after reset
+float simH = NAN;                                          // simulated height (bench test without moving): NAN = use the sensor
 int rxAngle = -1; uint32_t rxMs = 0;                       // what the airbrake ESP32 reports back
 uint16_t seq = 0; int launchCount = 0, apogeeCount = 0;
 File logF; String logName; uint32_t lastFlush = 0;
 const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 const char *STATE_NAMES[] = {"PAD", "BOOST", "COAST", "DESCENT", "LANDED", "TEST"};
 
+void setDbg(bool on);
 float altOf(float p) { return 44330.0f * (1.0f - powf(p / p0, 0.190295f)); }
 void led(bool on) { if (PIN_LED >= 0) digitalWrite(PIN_LED, on); }
 void beep(int ms) { if (PIN_BUZZER >= 0) { digitalWrite(PIN_BUZZER, 1); delay(ms); digitalWrite(PIN_BUZZER, 0); } }
@@ -78,14 +82,18 @@ void logLine(uint32_t t) {
 // ---------- flight logic, once per pressure sample ----------
 void step(uint32_t t) {
   float dt = (t - tLast) / 1000.0f; tLast = t; if (dt <= 0 || dt > 0.5f) dt = 0.04f;
-  float z = altOf(baro.pressurePa);
+  float z = isnan(simH) ? altOf(baro.pressurePa) : simH;
   // alpha-beta filter on height
   float hp = h + v * dt, r = z - hp, vOld = v;
   h = hp + 0.30f * r; v = v + 0.06f * r / dt; aEst = 0.8f * aEst + 0.2f * (v - vOld) / dt;
   if (h > hMax) hMax = h;
+  if (dbg) {                                                   // bench test: height threshold only
+    if (h >= DBG_OPEN_M) brakePct = 100; else if (h <= DBG_CLOSE_M) brakePct = 0;
+    logLine(t); return;
+  }
   switch (state) {
     case AB_PAD:
-      if (h < 3 && fabsf(v) < 1) p0 = 0.999f * p0 + 0.001f * baro.pressurePa;        // follow the weather slowly while waiting
+      if (h < 3 && fabsf(v) < 1 && isnan(simH)) p0 = 0.999f * p0 + 0.001f * baro.pressurePa;        // follow the weather slowly while waiting
       if (h > LAUNCH_ALT_M && v > LAUNCH_VZ_MS) { if (++launchCount >= 3) { state = AB_BOOST; tLaunch = t; logOpen(); Serial.println("LAUNCH"); } }
       else launchCount = 0;
       break;
@@ -113,15 +121,17 @@ void step(uint32_t t) {
 
 // ---------- web page ----------
 String statusJson() {
-  char b[300];
-  snprintf(b, sizeof(b), "{\"state\":\"%s\",\"h\":%.1f,\"v\":%.1f,\"hmax\":%.1f,\"p\":%.0f,\"t\":%.1f,\"sensor\":\"%s\",\"brake\":%d,\"airbrake\":%d,\"link_s\":%.1f,\"target\":%.0f}",
-           STATE_NAMES[state], h, v, hMax, baro.pressurePa, baro.tempC, baro.name(), testPct >= 0 ? testPct : brakePct, rxAngle,
+  char b[360];
+  snprintf(b, sizeof(b), "{\"mode\":\"%s\",\"state\":\"%s\",\"h\":%.1f,\"v\":%.1f,\"hmax\":%.1f,\"p\":%.0f,\"t\":%.1f,\"sensor\":\"%s\",\"brake\":%d,\"airbrake\":%d,\"link_s\":%.1f,\"target\":%.0f}",
+           dbg ? (isnan(simH) ? "BENCH TEST" : "BENCH TEST (simulated height)") : "FLIGHT", STATE_NAMES[state], h, v, hMax, baro.pressurePa, baro.tempC, baro.name(), testPct >= 0 ? testPct : brakePct, rxAngle,
            rxMs ? (millis() - rxMs) / 1000.0 : -1.0, targetM);
   return String(b);
 }
 const char PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><title>Mercury AB</title>
 <style>body{font-family:sans-serif;padding:16px;background:#111;color:#eee}button{font-size:1.2em;padding:.6em 1em;margin:4px;border:0;border-radius:8px}pre{background:#222;padding:8px}</style></head>
 <body><h2>Mercury + airbrake</h2><pre id=s>...</pre>
+<b>Bench test:</b> <button onclick="f('/dbg?on=1')">BENCH TEST ON (opens at 2 m)</button><button onclick="f('/dbg?on=0')">BENCH TEST OFF</button><br>
+Simulate height (m): <input id=sh size=4><button onclick="f('/sim?h='+sh.value)">SET</button><button onclick="f('/sim?h=off')">USE SENSOR</button><br>
 <button onclick="f('/test?pct=100')">TEST OPEN</button><button onclick="f('/test?pct=0')">TEST CLOSE</button><button onclick="f('/test?pct=-1')">END TEST</button><br>
 Target apogee (m): <input id=tg size=5><button onclick="f('/target?m='+tg.value)">SET</button> <button onclick="f('/zero')">ZERO PAD ALTITUDE</button>
 <h3>Flight logs</h3><div id=l></div>
@@ -135,6 +145,8 @@ void webBegin() {
     if (state != AB_PAD && state != AB_LANDED) { web.send(403, "text/plain", "refused: in flight"); return; }
     testPct = web.arg("pct").toInt(); if (testPct > 100) testPct = 100; web.send(200, "text/plain", statusJson()); });
   web.on("/target", []() { float m = web.arg("m").toFloat(); if (m > 20 && m < 5000 && state == AB_PAD) { targetM = m; prefs.putFloat("target", m); } web.send(200, "text/plain", statusJson()); });
+  web.on("/dbg", []() { if (state == AB_PAD || state == AB_LANDED) setDbg(web.arg("on") == "1"); web.send(200, "text/plain", statusJson()); });
+  web.on("/sim", []() { if (dbg) simH = (web.arg("h") == "off") ? NAN : web.arg("h").toFloat(); web.send(200, "text/plain", statusJson()); });
   web.on("/zero", []() { if (state == AB_PAD || state == AB_LANDED) { p0 = baro.pressurePa; h = v = hMax = 0; state = AB_PAD; } web.send(200, "text/plain", statusJson()); });
   web.on("/logs", []() {
     String s; File d = LittleFS.open("/"); File f = d.openNextFile();
@@ -142,6 +154,14 @@ void webBegin() {
     web.send(200, "text/html", s.length() ? s : "no logs yet"); });
   web.on("/dl", []() { File f = LittleFS.open(web.arg("f"), "r"); if (!f) { web.send(404, "text/plain", "no such file"); return; } web.streamFile(f, "text/csv"); f.close(); });
   web.begin();
+}
+
+// ---------- bench test mode ----------
+void setDbg(bool on) {
+  if (on == dbg) return;
+  dbg = on; simH = NAN; brakePct = 0; testPct = -1;
+  if (on) { p0 = baro.pressurePa; h = v = hMax = 0; tLaunch = millis(); logOpen(); Serial.println("BENCH TEST ON: opens at " + String(DBG_OPEN_M) + " m, closes below " + String(DBG_CLOSE_M) + " m"); }
+  else { if (logF) logF.close(); state = AB_PAD; Serial.println("BENCH TEST OFF"); }
 }
 
 // ---------- serial commands ----------
@@ -152,6 +172,8 @@ void serialCmd() {
   if (c == "o" && ground) testPct = 100;
   else if (c == "c" && ground) testPct = 0;
   else if (c == "e") testPct = -1;
+  else if (c == "b" && ground) setDbg(!dbg);
+  else if (c[0] == 'h' && dbg) simH = (c == "h") ? NAN : c.substring(1).toFloat();
   else if (c[0] == 't' && ground) { float m = c.substring(1).toFloat(); if (m > 20) { targetM = m; prefs.putFloat("target", m); } }
   else if (c == "r" && ground) { p0 = baro.pressurePa; h = v = hMax = 0; state = AB_PAD; }
   else if (c == "l") { File d = LittleFS.open("/"); File f = d.openNextFile(); while (f) { Serial.printf("%s %u B\n", f.name(), (unsigned)f.size()); f = d.openNextFile(); } }

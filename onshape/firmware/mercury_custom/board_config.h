@@ -17,3 +17,9 @@
 #define LAUNCH_ALT_M         10.0f   // launch detected above this height while climbing faster than LAUNCH_VZ
 #define LAUNCH_VZ_MS          8.0f
 #define MAX_BURN_MS        5000     // burnout assumed at the latest after this long
+
+// ---- BENCH TEST MODE (switched on from the web page or with "b" in the Serial Monitor; always OFF after a reset) ----
+// Ignores launch/burnout/apogee: the airbrake simply OPENS when the height above the zero point reaches DBG_OPEN_M
+// and CLOSES again when it drops below DBG_CLOSE_M. Lift the board (or walk up stairs) to see it work.
+#define DBG_OPEN_M    2.0f
+#define DBG_CLOSE_M   1.0f

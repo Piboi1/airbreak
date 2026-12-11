@@ -66,6 +66,16 @@ if known; otherwise leave -1). Set `TARGET_APOGEE_M`. If the probe says MS5607 r
 4. Check `"h"` stays near 0 m on the table and rises a few metres if you climb stairs.
 5. Serial commands on the Mercury: `o`/`c` test, `e` end test, `t300` target 300 m, `l` list logs, `d1` print log 1, `x` delete logs, `r` re-zero.
 
+## 7. Bench test mode: airbrake opens at 2 m (debug)
+For testing on the ground without a launch. It is always OFF after a reset, so it cannot be left on by accident.
+1. Web page: press **BENCH TEST ON (opens at 2 m)** (or type `b` in the Serial Monitor). The current height becomes 0 m.
+2. Lift the altimeter about 2 m (stairs, a ladder, a pole): at **2.0 m** the airbrake ESP32 opens; below **1.0 m** it closes again.
+   Barometers wobble by 0.1-0.5 m, so give it a second at each height.
+3. No room to climb? Type a height in **Simulate height** (or `h2.5` in the Serial Monitor) and the board acts as if it were there;
+   **USE SENSOR** (or `h`) goes back to the real sensor.
+4. Press **BENCH TEST OFF** (or `b` again) before flight. Each bench test is logged like a flight (`/flight_N.csv`).
+The 2 m / 1 m values are `DBG_OPEN_M` / `DBG_CLOSE_M` at the bottom of `board_config.h`.
+
 ## How the airbrake decision works
 After burnout (+1 s) and above 60 m: predicted apogee = height + speed^2 / (2 x 9.81) (no drag, so it errs high). Above target + 5 m: open;
 below target: close; after apogee: closed. Settings are at the bottom of `board_config.h`. The ESP32 on the airbrake only obeys; if the radio
