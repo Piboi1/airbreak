@@ -5,8 +5,12 @@ Three Arduino sketches in this folder:
 | Folder | Goes on | What it does |
 |---|---|---|
 | `mercury_probe/` | the Mercury, FIRST | identifies the chip and finds the pressure sensor and its pins. Changes nothing permanent except the program. |
-| `mercury_custom/` | the Mercury | altimeter: height, launch / burnout / apogee / landing, flight log, airbrake control, sends commands over **ESP-NOW** |
-| `airbrake_servo_rx/` | the airbrake ESP32 (XIAO ESP32-C3) | receives the ESP-NOW commands and drives the servo; keyboard / Wi-Fi control still works |
+| `mercury_custom/` | the Mercury | altimeter: height, launch / burnout / apogee / landing, flight log, the release decision, sends HOLD / RELEASE over **ESP-NOW** |
+| `airbrake_servo_rx/` | the airbrake ESP32 (XIAO ESP32-C3) | holds the latch locked; releases the fins once on RELEASE and stays released; Serial / Wi-Fi control still works |
+
+**The airbrake is ONE-WAY.** The servo holds a latch; past about 14 deg the fins are released and cannot be pulled back.
+There is no "close" and no "30 % open". The firmware makes one decision in coast (release now, or keep waiting), and once
+released it stays released on both boards. Every release test means putting the fins back and re-locking (see 6 and 7).
 
 **Important, read first**
 * This replaces Altimeter Cloud's own firmware. Their firmware is not public, so its features (their app, cloud upload, their settings) are NOT copied;
@@ -22,7 +26,7 @@ Three Arduino sketches in this folder:
 2. File > Preferences > "Additional boards manager URLs":
    `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
 3. Boards Manager: install **esp32 by Espressif Systems**. No other libraries are needed.
-4. Get these files: the whole `onshape/firmware` folder of the repo (Code > Download ZIP on GitHub, branch `claude/nice-maxwell-1lmh2h`, or the zip you were sent).
+4. Get these files: the whole `onshape/firmware` folder of the repo (Code > Download ZIP on GitHub, branch `main`, or the zip you were sent).
 
 ## 1. What chip is it?
 Plug the Mercury in by USB. In a terminal (Arduino installs esptool; or `pip install esptool`):
@@ -50,7 +54,8 @@ esptool --chip auto --port <PORT> read_flash 0 ALL mercury_stock_backup.bin
 
 ## 4. Set the board pins
 In `mercury_custom/board_config.h` set `PIN_SDA` and `PIN_SCL` to the pressure-sensor line from the probe (and `PIN_LED` / `PIN_BUZZER`
-if known; otherwise leave -1). Set `TARGET_APOGEE_M`. If the probe says MS5607 rather than MS5611, tell us (slightly different maths).
+if known; otherwise leave -1). Set `TARGET_APOGEE_M`, and if you can, `ROCKET_MASS_KG`, `CDA_CLOSED_M2` and `CDA_OPEN_M2`
+(see "How the release decision works" below). If the probe says MS5607 rather than MS5611, tell us (slightly different maths).
 
 ## 5. Flash
 * Mercury: open `mercury_custom/mercury_custom.ino`, same board settings as step 3, Upload.
@@ -59,24 +64,38 @@ if known; otherwise leave -1). Set `TARGET_APOGEE_M`. If the probe says MS5607 r
   Both files `airbrake_link.h` must be identical; change `AB_GROUP_KEY` in both to your own number so other teams' boards are ignored.
 
 ## 6. Ground test
-1. Power both boards. On a phone join Wi-Fi **MERCURY-AB** (password `mercury123`), open **192.168.4.1**.
-2. Press TEST OPEN / TEST CLOSE: the airbrake must move, and the page shows `"airbrake":100` / `0` coming back (the link works).
-   Press END TEST afterwards (tests are refused while in flight).
-3. Walk the airbrake board 30-50 m away and repeat: the link must still work through the rocket body.
-4. Check `"h"` stays near 0 m on the table and rises a few metres if you climb stairs.
-5. Serial commands on the Mercury: `o`/`c` test, `e` end test, `t300` target 300 m, `l` list logs, `d1` print log 1, `x` delete logs, `r` re-zero.
+1. Fins in, latch locked. Power both boards (the airbrake ESP32 always starts LOCKED). On a phone join Wi-Fi **MERCURY-AB**
+   (password `mercury123`), open **192.168.4.1**. The page must show `"command":"HOLD"` and `"airbrake":"locked"` (the link works).
+2. Walk the airbrake board 30-50 m away: `"link_s"` must stay below 1 s through the rocket body.
+3. Release test (one-way): press **TEST RELEASE** (or type `release` in the Serial Monitor). The fins must come out and the page
+   must show `"airbrake":"RELEASED"`. Press END TEST.
+4. Re-arm: put the fins back, then on the airbrake ESP32 type `relock` in its Serial Monitor (or power-cycle it), then press
+   **RE-ZERO + RE-ARM** on the Mercury page (or `r`). The page must show HOLD / locked again.
+   The airbrake ignores a RELEASE until it has heard a HOLD after re-locking, so re-locking while the Mercury still says RELEASE is safe.
+5. Check `"h"` stays near 0 m on the table and rises a few metres if you climb stairs.
+6. Serial commands on the Mercury: `release` test release, `e` end test, `t300` target 300 m, `l` list logs, `d1` print log 1,
+   `x` delete logs, `r` re-zero + re-arm. On the airbrake ESP32: `release`, `relock`, `s` status.
 
-## 7. Bench test mode: airbrake opens at 2 m (debug)
+## 7. Bench test mode: fins release at 2 m (debug)
 For testing on the ground without a launch. It is always OFF after a reset, so it cannot be left on by accident.
-1. Web page: press **BENCH TEST ON (opens at 2 m)** (or type `b` in the Serial Monitor). The current height becomes 0 m.
-2. Lift the altimeter about 2 m (stairs, a ladder, a pole): at **2.0 m** the airbrake ESP32 opens; below **1.0 m** it closes again.
-   Barometers wobble by 0.1-0.5 m, so give it a second at each height.
-3. No room to climb? Type a height in **Simulate height** (or `h2.5` in the Serial Monitor) and the board acts as if it were there;
+1. Fins in, latch locked. Web page: press **BENCH TEST ON (releases at 2 m)** (or type `b`). The current height becomes 0 m.
+2. Lift the altimeter about 2 m (stairs, a ladder, a pole): at **2.0 m** the fins are released, once. Going back down changes nothing.
+   Barometers wobble by 0.1-0.5 m, so give it a second.
+3. No room to climb? Type a height in **Simulate height** (or `h2.5`) and the board acts as if it were there;
    **USE SENSOR** (or `h`) goes back to the real sensor.
-4. Press **BENCH TEST OFF** (or `b` again) before flight. Each bench test is logged like a flight (`/flight_N.csv`).
-The 2 m / 1 m values are `DBG_OPEN_M` / `DBG_CLOSE_M` at the bottom of `board_config.h`.
+4. To run it again: fins back in, `relock` on the airbrake ESP32, then BENCH TEST OFF and ON again.
+5. Press **BENCH TEST OFF** (or `b` again) before flight. Each bench test is logged like a flight (`/flight_N.csv`).
+The 2 m value is `DBG_RELEASE_M` at the bottom of `board_config.h`.
 
-## How the airbrake decision works
-After burnout (+1 s) and above 60 m: predicted apogee = height + speed^2 / (2 x 9.81) (no drag, so it errs high). Above target + 5 m: open;
-below target: close; after apogee: closed. Settings are at the bottom of `board_config.h`. The ESP32 on the airbrake only obeys; if the radio
-link drops it keeps the last position (change in `airbrake_servo_rx_main.cpp` if you want it to close instead).
+## How the release decision works
+One decision, made once, in coast: after burnout + 1 s, above 60 m and still climbing. Releasing later always gives a higher
+apogee, so the code waits for the last moment that still works:
+* **Never release** if the rocket would not overshoot anyway (predicted apogee with fins locked <= target + 5 m).
+* **With the drag model** (`ROCKET_MASS_KG`, `CDA_CLOSED_M2`, `CDA_OPEN_M2` filled in): release when the predicted apogee *with fins
+  out* has risen to the target. Prediction: h + ln(1 + k v^2/g) / 2k, k = air density x CdA / (2 x mass), air density from the sensor.
+  If that is already above the target at the first allowed moment, it releases at once (as close as the fins can get).
+* **Without it** (mass left at 0): release as soon as it is allowed if h + v^2/2g > target + 5 m. Simple, but it always releases
+  early, so the apogee comes out below the target.
+* 3 samples in a row are needed, so one noisy reading cannot release the fins.
+After release, both boards stay released whatever happens (apogee, landing, lost radio link). If the radio link is lost before the
+decision, the airbrake simply stays locked. The log has the command, the airbrake's reply and both predictions for every sample.
