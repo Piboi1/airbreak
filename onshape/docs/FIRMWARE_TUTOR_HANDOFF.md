@@ -10,7 +10,8 @@ holds a latch; past ~14 deg the fins are released for good. No closing, no perce
 
 **Board identified from the stock backup (2026-12-15):** the Mercury V1 is an ESP32-C6 (4 MB flash, needs ESP32 Arduino core 3.x),
 ST LSM6-family IMU, pressure sensor BMP388 (rev 1) or BMP581 (rev 3+, I2C 0x46/0x47, chip ID 0x50 at register 0x01, compensated
-on-chip: pressure = raw / 64 Pa, temperature = raw / 65536 C). `baro.h` and the probe now handle the BMP581. I2C pins still unknown.
+on-chip: pressure = raw / 64 Pa, temperature = raw / 65536 C). `baro.h` and the probe now handle the BMP581. I2C pins still unknown. All three programs compile on core 3.3.13 for ESP32-C6
+(Mercury) and XIAO ESP32-C3 (airbrake): mercury_custom uses 87 % of the 1.25 MB app partition.
 
 **Status at handoff (2026-12-11):** subskill list agreed, diagnostic NOT started. Question 1 had been asked but not answered:
 *"There are three separate programs in the firmware package. Name the three and say which physical board each is uploaded to."*
