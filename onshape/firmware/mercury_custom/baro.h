@@ -1,21 +1,27 @@
-// baro.h - small drivers for the common rocket-altimeter pressure sensors: BMP280/BME280, BMP388/BMP390, MS5611/MS5607.
+// baro.h - small drivers for the common rocket-altimeter pressure sensors: BMP280/BME280, BMP388/BMP390, BMP581/BMP585, MS5611/MS5607.
+// The Mercury V1 (ESP32-C6) has a BMP388 (board revision 1) or a BMP581 (revision 3 and later), according to its stock firmware.
 #pragma once
 #include <Arduino.h>
 #include <Wire.h>
 
 class Baro {
  public:
-  enum Type { NONE, BMP280, BMP3XX, MS5611 } type = NONE;
+  enum Type { NONE, BMP280, BMP3XX, BMP5XX, MS5611 } type = NONE;
   uint8_t addr = 0;
   float pressurePa = 0, tempC = 0;
-  const char *name() { return type == BMP280 ? "BMP280/BME280" : type == BMP3XX ? "BMP388/BMP390" : type == MS5611 ? "MS5611" : "none"; }
+  const char *name() { return type == BMP280 ? "BMP280/BME280" : type == BMP3XX ? "BMP388/BMP390" : type == BMP5XX ? "BMP581/BMP585" : type == MS5611 ? "MS5611" : "none"; }
 
   bool begin(uint8_t forceAddr) {
-    const uint8_t cand[2] = {0x77, 0x76};
-    for (int i = 0; i < 2; i++) {
+    const uint8_t cand[4] = {0x77, 0x76, 0x47, 0x46};     // 0x76/0x77: BMP280/388/390, MS5611;  0x46/0x47: BMP581/585
+    for (int i = 0; i < 4; i++) {
       uint8_t a = forceAddr ? forceAddr : cand[i];
       Wire.beginTransmission(a); if (Wire.endTransmission() != 0) { if (forceAddr) break; continue; }
       addr = a;
+      if (a == 0x46 || a == 0x47) {                        // BMP581 / BMP585: CHIP_ID register 0x01
+        int id = rd8(0x01);
+        if (id == 0x50 || id == 0x51) { type = BMP5XX; return initBmp5(); }
+        if (forceAddr) break; continue;
+      }
       int d0 = rd8(0xD0), r0 = rd8(0x00);
       if (d0 == 0x58 || d0 == 0x60) { type = BMP280; return initBmp280(); }
       if (r0 == 0x50 || r0 == 0x60) { type = BMP3XX; return initBmp3(); }
@@ -27,6 +33,7 @@ class Baro {
   bool update() {
     if (type == BMP280) return readBmp280();
     if (type == BMP3XX) return readBmp3();
+    if (type == BMP5XX) return readBmp5();
     if (type == MS5611) return stepMs5611();
     return false;
   }
@@ -86,6 +93,29 @@ class Baro {
     double o2 = rp * (pp1 + pp2 * t + pp3 * t * t + pp4 * t * t * t);
     double o3 = rp * rp * (pp9 + pp10 * t) + rp * rp * rp * pp11;
     pressurePa = (float)(o1 + o2 + o3); return true;
+  }
+
+  // ---------- BMP581 / BMP585 (compensated inside the chip: no calibration maths needed) ----------
+  bool initBmp5() {
+    wr8(0x7E, 0xB6); delay(3);                             // soft reset
+    int st = rd8(0x28);                                    // STATUS: bit1 NVM ready, bit2 NVM error
+    if (st < 0 || !(st & 0x02) || (st & 0x04)) return false;
+    rd8(0x27);                                             // INT_STATUS: read once to clear the power-on flag
+    wr8(0x37, 0x80);                                       // standby (deep standby off) while configuring
+    delay(3);
+    wr8(0x30, 0x0B);                                       // DSP_CONFIG: filtered pressure + temperature in the data registers
+    wr8(0x31, 0x02 << 3);                                  // DSP_IIR: pressure IIR coefficient 3 (like the BMP388 setting), temperature off
+    wr8(0x36, 0x40 | (0x03 << 3));                         // OSR_CONFIG: pressure on, pressure x8, temperature x1
+    wr8(0x37, 0x80 | (0x0F << 2) | 0x01);                  // ODR_CONFIG: 50 Hz, normal mode
+    return true;
+  }
+  bool readBmp5() {
+    if (millis() - tLast < 20) return false; tLast = millis();         // 50 Hz
+    uint8_t b[6]; if (!rdN(0x1D, b, 6)) return false;                  // TEMP_XLSB..MSB, PRESS_XLSB..MSB
+    int32_t rt = (int32_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16)); if (rt & 0x800000) rt -= 0x1000000;
+    uint32_t rp = (uint32_t)b[3] | ((uint32_t)b[4] << 8) | ((uint32_t)b[5] << 16);
+    if (rp == 0) return false;                                         // no measurement yet
+    tempC = rt / 65536.0f; pressurePa = rp / 64.0f; return true;
   }
 
   // ---------- MS5611 / MS5607 (datasheet first-order compensation; non-blocking D1/D2 conversions) ----------

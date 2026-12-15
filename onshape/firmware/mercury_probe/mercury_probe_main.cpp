@@ -1,6 +1,6 @@
 // mercury_probe: identifies an unknown ESP32-family board WITHOUT needing its schematic.
 // Prints: chip model, revision, cores, flash size, MAC, PSRAM; then scans I2C on every safe pin pair and names the chips it finds
-// (pressure sensors BMP280/BME280/BMP388/BMP390/DPS310/MS5611/LPS22, IMUs MPU6050/ICM, magnetometers, OLED...).
+// (pressure sensors BMP280/BME280/BMP388/BMP390/BMP581/DPS310/MS5611/LPS22, IMUs MPU6050/ICM, magnetometers, OLED...).
 // SAFETY: nothing may be connected to the board's output terminals (no e-matches, no servo) while this runs: it briefly pulls pins high.
 #include <Arduino.h>
 #include <Wire.h>
@@ -36,6 +36,7 @@ static String nameOf(uint8_t a) {
     if (d0 == 0x58) s = "BMP280 pressure"; else if (d0 == 0x60) s = "BME280 pressure+humidity"; else if (d0 == 0x55) s = "BMP180 pressure";
     else if (r0 == 0x50) s = "BMP388 pressure"; else if (r0 == 0x60) s = "BMP390 pressure"; else if ((dps & 0xF0) == 0x10) s = "DPS310 pressure";
     else s = "pressure sensor, probably MS5611/MS5607 (no ID register)";
+  } else if (a == 0x46 || a == 0x47) { int id = rd8(a, 0x01); s = id == 0x50 ? "BMP581 pressure" : id == 0x51 ? "BMP585 pressure" : "unknown device (ID 0x" + String(id, HEX) + ")";
   } else if (a == 0x5C || a == 0x5D) { int w = rd8(a, 0x0F); s = (w == 0xB1 || w == 0xB3) ? "LPS22 pressure" : "ST sensor (WHO_AM_I " + String(w, HEX) + ")"; }
   else if (a == 0x68 || a == 0x69) { int w = rd8(a, 0x75), b = rd8(a, 0x00); s = "IMU (MPU/ICM WHO_AM_I=0x" + String(w, HEX) + ", BMI reg0=0x" + String(b, HEX) + ")"; }
   else if (a == 0x6A || a == 0x6B) { int w = rd8(a, 0x0F); s = "ST IMU LSM6 (WHO_AM_I 0x" + String(w, HEX) + ")"; }

@@ -8,6 +8,10 @@ target 4/5 on every subskill (5/5 if the user asks for full mastery), spaced rev
 **Firmware changed after this handoff was first written (2026-12-11): the airbrake is a ONE-WAY fin release.** The servo
 holds a latch; past ~14 deg the fins are released for good. No closing, no percentages. Sections 6-9 below describe the new code.
 
+**Board identified from the stock backup (2026-12-15):** the Mercury V1 is an ESP32-C6 (4 MB flash, needs ESP32 Arduino core 3.x),
+ST LSM6-family IMU, pressure sensor BMP388 (rev 1) or BMP581 (rev 3+, I2C 0x46/0x47, chip ID 0x50 at register 0x01, compensated
+on-chip: pressure = raw / 64 Pa, temperature = raw / 65536 C). `baro.h` and the probe now handle the BMP581. I2C pins still unknown.
+
 **Status at handoff (2026-12-11):** subskill list agreed, diagnostic NOT started. Question 1 had been asked but not answered:
 *"There are three separate programs in the firmware package. Name the three and say which physical board each is uploaded to."*
 Start by re-asking it, then 2-4 more diagnostic questions (easy to hard), then show the skill map and propose a starting point.

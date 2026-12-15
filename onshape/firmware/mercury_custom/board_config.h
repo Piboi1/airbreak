@@ -1,10 +1,12 @@
-// board_config.h - FILL THIS IN from the output of mercury_probe (see README_FLASHING.md). Nothing else needs editing.
+// board_config.h - FILL THIS IN from the output of mercury_probe (see README_MERCURY_FLASHING.md). Nothing else needs editing.
+// Known from the stock firmware backup (2026-12-11): the Mercury V1 is an ESP32-C6 with 4 MB flash, an ST LSM6-family IMU and
+// a BMP388 (rev 1) or BMP581 (rev 3+) pressure sensor. The I2C pin numbers are NOT in the backup in readable form: run the probe.
 #pragma once
 
 // ---- I2C pins of the pressure sensor (from the probe: "SDA=GPIOx SCL=GPIOy -> ... pressure") ----
 #define PIN_SDA        -1      // <-- set me, e.g. 8
 #define PIN_SCL        -1      // <-- set me, e.g. 9
-#define BARO_ADDR      0       // 0 = find it automatically at 0x76 or 0x77; or set 0x76 / 0x77
+#define BARO_ADDR      0       // 0 = find it automatically (0x77, 0x76, 0x47, 0x46); or set it
 // ---- optional outputs on the board (leave -1 if unknown) ----
 #define PIN_LED        -1      // status LED (active high)
 #define PIN_BUZZER     -1      // buzzer (active high, simple on/off)

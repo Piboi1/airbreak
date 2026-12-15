@@ -21,11 +21,15 @@ released it stays released on both boards. Every release test means putting the 
 * Nothing connected to the altimeter's output terminals (no e-matches / pyro charges, no servo) while testing.
 * This is new, untested flight software. Ground-test it fully (step 6) before any flight, and fly it first with the airbrake locked closed.
 
+**Already known (from the stock firmware backup, 2026-12-11):** the Mercury V1 is an **ESP32-C6** with 4 MB flash, so ESP-NOW works.
+It has an ST LSM6-family IMU and a **BMP388** (board revision 1) or **BMP581** (revision 3 and later) pressure sensor; both are supported.
+Steps 1 and 2 are done for this board: the backup checks out (bootloader and app checksums valid). Start at step 3.
+
 ## 0. Install (once)
 1. Arduino IDE 2: https://www.arduino.cc/en/software
 2. File > Preferences > "Additional boards manager URLs":
    `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
-3. Boards Manager: install **esp32 by Espressif Systems**. No other libraries are needed.
+3. Boards Manager: install **esp32 by Espressif Systems**, version **3.x** (the ESP32-C6 needs 3.x; tested with 3.3.13). No other libraries are needed.
 4. Get these files: the whole `onshape/firmware` folder of the repo (Code > Download ZIP on GitHub, branch `main`, or the zip you were sent).
 
 ## 1. What chip is it?
@@ -44,10 +48,13 @@ esptool --chip auto --port <PORT> read_flash 0 ALL mercury_stock_backup.bin
 ```
 (Older esptool without `ALL`: use the size from step 1: 4MB = `0x400000`, 8MB = `0x800000`, 16MB = `0x1000000`.)
 **To restore it later:** `esptool --chip auto --port <PORT> write_flash 0 mercury_stock_backup.bin`
+**Keep the backup private.** Besides Altimeter Cloud's software it contains the Wi-Fi names and passwords saved on the
+altimeter, its settings and its recorded flights. Never commit it to the repo or share it.
 
 ## 3. Run the probe
 1. Open `mercury_probe/mercury_probe.ino`. Tools > Board: the generic board for your chip
-   (**ESP32C3 Dev Module**, **ESP32S3 Dev Module** or **ESP32 Dev Module**); for C3/S3 also Tools > **USB CDC On Boot: Enabled**.
+   (Mercury V1: **ESP32C6 Dev Module**; otherwise ESP32C3 / ESP32S3 / ESP32 Dev Module); Tools > **USB CDC On Boot: Enabled**,
+   Flash Size **4MB**, Partition Scheme **Default 4MB with spiffs** (the flight logs live in that partition).
 2. Upload, open the Serial Monitor at **115200**, press the reset button if nothing shows.
 3. Copy everything between `MERCURY PROBE` and `END OF PROBE` and send it back. It shows lines like
    `SDA=GPIO8 SCL=GPIO9 -> 1 device(s)   0x77 BMP390 pressure`.
