@@ -24,13 +24,17 @@
 #include "baro.h"
 #include "airbrake_link.h"
 
-Baro baro; WebServer web(80); Preferences prefs;
+Baro baro; Imu imu; WebServer web(80); Preferences prefs;
 float targetM = TARGET_APOGEE_M;
 
 // ---------- flight state ----------
 AbState state = AB_PAD;
 float p0 = 101325, h = 0, v = 0, hMax = 0, aEst = 0;      // pad pressure, height above pad (m), vertical speed (m/s), max height, accel estimate
 uint32_t tLaunch = 0, tBurnout = 0, tLast = 0, tLandCheck = 0;
+uint32_t tArm = 0;                                         // launch detection allowed only LAUNCH_ARM_MS after this (boot / re-arm)
+bool seeded = false;                                       // height filter starts at the first real reading (no start-up jump)
+float pEma = 0, lastP = 0; int spikeCount = 0;             // smoothed pressure (for re-zeroing), last accepted pressure (spike filter)
+float vbat = NAN;                                          // battery voltage
 bool released = false;                                     // ONE-WAY: set once, never cleared in flight (only by r / zero / bench re-arm on the ground)
 bool testRelease = false;                                  // ground test: release on command
 float relH = NAN, relV = NAN, relT = NAN;                  // where the release happened (for the page / log)
@@ -111,7 +115,12 @@ void doRelease(uint32_t t, const char *why) {
 // ---------- flight logic, once per pressure sample ----------
 void step(uint32_t t) {
   float dt = (t - tLast) / 1000.0f; tLast = t; if (dt <= 0 || dt > 0.5f) dt = 0.04f;
+  // spike filter: a jump of more than 20 hPa (~170 m) in one sample is impossible; drop it (but accept after 10 in a row)
+  if (lastP > 0 && fabsf(baro.pressurePa - lastP) > 2000.0f && ++spikeCount < 10) return;
+  spikeCount = 0; lastP = baro.pressurePa;
+  pEma = (pEma <= 0) ? baro.pressurePa : 0.9f * pEma + 0.1f * baro.pressurePa;
   float z = isnan(simH) ? altOf(baro.pressurePa) : simH;
+  if (!seeded) { h = z; v = 0; aEst = 0; seeded = true; }     // start the filter AT the first reading: no false climb at start-up
   // alpha-beta filter on height
   float hp = h + v * dt, r = z - hp, vOld = v;
   h = hp + 0.30f * r; v = v + 0.06f * r / dt; aEst = 0.8f * aEst + 0.2f * (v - vOld) / dt;
@@ -123,8 +132,18 @@ void step(uint32_t t) {
   }
   switch (state) {
     case AB_PAD:
-      if (h < 3 && fabsf(v) < 1 && isnan(simH)) p0 = 0.999f * p0 + 0.001f * baro.pressurePa;        // follow the weather slowly while waiting
-      if (h > LAUNCH_ALT_M && v > LAUNCH_VZ_MS) { if (++launchCount >= 3) { state = AB_BOOST; tLaunch = t; logOpen(); Serial.println("LAUNCH"); } }
+      if (isnan(simH)) {
+        if ((int32_t)(t - tArm) < LAUNCH_ARM_MS) { p0 = 0.9f * p0 + 0.1f * baro.pressurePa; h = altOf(baro.pressurePa); v = 0; }  // settling: keep zeroing
+        else if (fabsf(v) < 1) p0 = 0.999f * p0 + 0.001f * baro.pressurePa;   // still: follow the weather / sensor drift slowly
+      }
+      if ((int32_t)(t - tArm) >= LAUNCH_ARM_MS && h > LAUNCH_ALT_M && v > LAUNCH_VZ_MS) {
+        bool accelOk = !imu.ok || (imu.tHighG && millis() - imu.tHighG < LAUNCH_ACCEL_WINDOW_MS);
+        if (accelOk && ++launchCount >= 3) {
+          state = AB_BOOST; tLaunch = t; logOpen();
+          Serial.printf("LAUNCH (%s), peak accel %.1f g\n", imu.ok ? "pressure + accelerometer" : "pressure only", imu.gPeak);
+        }
+        if (!accelOk) launchCount = 0;
+      }
       else launchCount = 0;
       break;
     case AB_BOOST:
@@ -155,13 +174,14 @@ void step(uint32_t t) {
 
 // ---------- web page ----------
 String statusJson() {
-  char b[520];
+  char b[640];
   const char *cmd = released ? "RELEASE" : (testRelease ? "RELEASE (ground test)" : "HOLD");
   const char *ab = rxReleased < 0 ? "no reply yet" : (rxReleased ? "RELEASED" : "locked");
-  snprintf(b, sizeof(b), "{\"mode\":\"%s\",\"state\":\"%s\",\"h\":%.1f,\"v\":%.1f,\"hmax\":%.1f,\"p\":%.0f,\"t\":%.1f,\"sensor\":\"%s\",\"command\":\"%s\",\"airbrake\":\"%s\",\"link_s\":%.1f,\"target\":%.0f,\"pred_locked\":%.1f,\"pred_open\":%.1f,\"drag_model\":%s,\"release_h\":%.1f,\"release_v\":%.1f}",
+  snprintf(b, sizeof(b), "{\"mode\":\"%s\",\"state\":\"%s\",\"h\":%.1f,\"v\":%.1f,\"hmax\":%.1f,\"p\":%.0f,\"t\":%.1f,\"sensor\":\"%s\",\"command\":\"%s\",\"airbrake\":\"%s\",\"link_s\":%.1f,\"target\":%.0f,\"pred_locked\":%.1f,\"pred_open\":%.1f,\"drag_model\":%s,\"release_h\":%.1f,\"release_v\":%.1f,\"vbat\":%.2f,\"imu\":%s,\"accel_g\":%.2f,\"armed_in_s\":%.1f}",
            dbg ? (isnan(simH) ? "BENCH TEST" : "BENCH TEST (simulated height)") : "FLIGHT", STATE_NAMES[state], h, v, hMax, baro.pressurePa, baro.tempC, baro.name(), cmd, ab,
            rxMs ? (millis() - rxMs) / 1000.0 : -1.0, targetM, predClosed, predOpen, DRAG_MODEL ? "true" : "false",
-           isnan(relH) ? -1.0f : relH, isnan(relV) ? 0.0f : relV);
+           isnan(relH) ? -1.0f : relH, isnan(relV) ? 0.0f : relV, isnan(vbat) ? 0.0f : vbat, imu.ok ? "true" : "false", imu.g,
+           (state == AB_PAD && (int32_t)(millis() - tArm) < LAUNCH_ARM_MS) ? (LAUNCH_ARM_MS - (millis() - tArm)) / 1000.0f : 0.0f);
   return String(b);
 }
 const char PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><title>Mercury AB</title>
@@ -198,7 +218,9 @@ void webBegin() {
 // ---------- re-arm (ground only): re-zero the height and clear the release ----------
 // Only clears the Mercury's own decision. The airbrake ESP32 stays released until it is re-locked there (power-cycle or "relock").
 void rearm() {
-  p0 = baro.pressurePa; h = v = hMax = 0; state = AB_PAD; released = false; testRelease = false;
+  p0 = (pEma > 0) ? pEma : baro.pressurePa;                 // smoothed pressure, not one noisy sample
+  h = v = hMax = 0; seeded = false; tArm = millis(); imu.gPeak = 0;
+  state = AB_PAD; released = false; testRelease = false;
   relH = relV = relT = NAN; releaseCount = launchCount = apogeeCount = 0;
 }
 
@@ -206,7 +228,7 @@ void rearm() {
 void setDbg(bool on) {
   if (on == dbg) return;
   dbg = on; simH = NAN; testRelease = false;
-  if (on) { rearm(); tLaunch = millis(); logOpen(); Serial.println("BENCH TEST ON: releases the fins once at " + String(DBG_RELEASE_M) + " m"); }
+  if (on) { rearm(); tArm = millis() - LAUNCH_ARM_MS; tLaunch = millis(); logOpen(); Serial.println("BENCH TEST ON: releases the fins once at " + String(DBG_RELEASE_M) + " m"); }
   else { if (logF) logF.close(); rearm(); Serial.println("BENCH TEST OFF (re-armed; re-lock the airbrake if it released)"); }
 }
 
@@ -233,13 +255,29 @@ void setup() {
   if (PIN_BUZZER >= 0) pinMode(PIN_BUZZER, OUTPUT);
   prefs.begin("mercury_ab", false); targetM = prefs.getFloat("target", TARGET_APOGEE_M);
   if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");
+  if (PIN_VBAT_GND >= 0) { pinMode(PIN_VBAT_GND, OUTPUT); digitalWrite(PIN_VBAT_GND, LOW); }
+  if (PIN_SENSOR_EN >= 0) { pinMode(PIN_SENSOR_EN, OUTPUT); digitalWrite(PIN_SENSOR_EN, HIGH); delay(100); }   // power the sensors
   bool ok = false;
   if (PIN_SDA >= 0 && PIN_SCL >= 0) { Wire.begin(PIN_SDA, PIN_SCL, 400000); ok = baro.begin(BARO_ADDR); }
-  Serial.printf("pressure sensor: %s %s\n", baro.name(), ok ? "OK" : "NOT FOUND - set PIN_SDA/PIN_SCL in board_config.h (run mercury_probe)");
-  // pad reference: average 50 samples
-  if (ok) { float s = 0; int n = 0; uint32_t t0 = millis(); while (n < 50 && millis() - t0 < 5000) { if (baro.update()) { s += baro.pressurePa; n++; } } if (n) p0 = s / n; }
+  Serial.printf("pressure sensor: %s at 0x%02X %s\n", baro.name(), baro.addr, ok ? "OK" : "NOT FOUND - check PIN_SENSOR_EN / PIN_SDA / PIN_SCL in board_config.h");
+  Serial.printf("accelerometer (launch confirmation): %s\n", imu.begin(IMU_ADDR) ? "LSM6DSO32 OK" : "not found - launch from pressure alone");
+  // pad reference: let the sensor settle, then wait until two 1-second averages agree within 0.25 hPa (~2 m), max 15 s
+  if (ok) {
+    uint32_t t0 = millis(); while (millis() - t0 < 1500) baro.update();          // discard the first 1.5 s (filter settling)
+    float prev = NAN;
+    while (millis() - t0 < 15000) {
+      float s = 0; int n = 0; uint32_t t1 = millis();
+      while (millis() - t1 < 1000) if (baro.update()) { s += baro.pressurePa; n++; }
+      if (!n) continue;
+      float avg = s / n;
+      if (!isnan(prev) && fabsf(avg - prev) < 25.0f) { p0 = avg; break; }
+      prev = avg; p0 = avg;
+    }
+    pEma = lastP = p0;
+    Serial.printf("pad pressure %.1f Pa (settled after %.1f s)\n", p0, (millis() - t0) / 1000.0f);
+  }
   radioBegin(); webBegin();
-  tLast = millis();
+  tLast = millis(); tArm = millis(); seeded = false;
   Serial.printf("ready. target apogee %.0f m, release rule: %s. Wi-Fi MERCURY-AB / 192.168.4.1\n", targetM,
                 DRAG_MODEL ? "drag model (last moment that reaches the target)" : "simple (release as soon as allowed if overshooting)");
   beep(ok ? 80 : 600);
@@ -247,7 +285,10 @@ void setup() {
 
 void loop() {
   uint32_t t = millis();
+  imu.update(LAUNCH_ACCEL_G);
   if (baro.type != Baro::NONE && baro.update()) step(t);
+  static uint32_t tBat = 0;
+  if (PIN_VBAT_ADC >= 0 && t - tBat > 1000) { tBat = t; vbat = analogReadMilliVolts(PIN_VBAT_ADC) * 2 / 1000.0f; }
   static uint32_t tTx = 0; if (t - tTx >= 50) { tTx = t; sendCmd(); }           // 20 Hz to the airbrake
   static uint32_t tBlink = 0; if (t - tBlink > (state == AB_PAD ? 2000u : 250u)) { tBlink = t; led(true); } else if (t - tBlink > 60) led(false);
   web.handleClient();

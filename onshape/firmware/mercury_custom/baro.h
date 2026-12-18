@@ -29,13 +29,14 @@ class Baro {
     }
     return false;
   }
-  // call often; returns true when a new pressure value is ready
+  // call often; returns true when a new pressure value is ready. Readings outside 30-110 kPa (an I2C glitch) are dropped.
   bool update() {
-    if (type == BMP280) return readBmp280();
-    if (type == BMP3XX) return readBmp3();
-    if (type == BMP5XX) return readBmp5();
-    if (type == MS5611) return stepMs5611();
-    return false;
+    bool n = false;
+    if (type == BMP280) n = readBmp280();
+    else if (type == BMP3XX) n = readBmp3();
+    else if (type == BMP5XX) n = readBmp5();
+    else if (type == MS5611) n = stepMs5611();
+    return n && pressurePa > 30000.0f && pressurePa < 110000.0f;
   }
 
  private:
@@ -107,10 +108,11 @@ class Baro {
     wr8(0x31, 0x02 << 3);                                  // DSP_IIR: pressure IIR coefficient 3 (like the BMP388 setting), temperature off
     wr8(0x36, 0x40 | (0x03 << 3));                         // OSR_CONFIG: pressure on, pressure x8, temperature x1
     wr8(0x37, 0x80 | (0x0F << 2) | 0x01);                  // ODR_CONFIG: 50 Hz, normal mode
+    tLast = millis() + 40;                                 // first read only after the first conversions are done
     return true;
   }
   bool readBmp5() {
-    if (millis() - tLast < 20) return false; tLast = millis();         // 50 Hz
+    if ((int32_t)(millis() - tLast) < 20) return false; tLast = millis();   // 50 Hz
     uint8_t b[6]; if (!rdN(0x1D, b, 6)) return false;                  // TEMP_XLSB..MSB, PRESS_XLSB..MSB
     int32_t rt = (int32_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16)); if (rt & 0x800000) rt -= 0x1000000;
     uint32_t rp = (uint32_t)b[3] | ((uint32_t)b[4] << 8) | ((uint32_t)b[5] << 16);
@@ -137,4 +139,32 @@ class Baro {
     if (TEMP < 2000) { int64_t T2 = (dT * dT) >> 31, t = TEMP - 2000; OFF -= 5 * t * t / 2; SENS -= 5 * t * t / 4; TEMP -= T2; }
     tempC = TEMP / 100.0f; pressurePa = (float)((((int64_t)D1 * SENS >> 21) - OFF) >> 15); return true;
   }
+};
+
+// ---------- ST LSM6DSO32 accelerometer (only used to confirm a launch: motor ignition = a few g) ----------
+class Imu {
+ public:
+  bool ok = false; uint8_t addr = 0x6B; float g = 0; uint32_t tHighG = 0; float gPeak = 0;
+  bool begin(uint8_t a) {
+    addr = a; int who = rd8(0x0F);
+    if (who != 0x6C) return false;                         // LSM6DSO32 / LSM6DSO WHO_AM_I
+    wr8(0x12, 0x44);                                       // CTRL3_C: block data update, register auto-increment
+    wr8(0x10, 0x54);                                       // CTRL1_XL: 208 Hz, +-32 g (DSO32 full-scale code 01)
+    ok = true; return true;
+  }
+  // call often; remembers when the acceleration last went above `thrG`
+  void update(float thrG) {
+    if (!ok) return;
+    static uint32_t tRd = 0; if (millis() - tRd < 5) return; tRd = millis();
+    Wire.beginTransmission(addr); Wire.write(0x28); if (Wire.endTransmission(false)) return;
+    if (Wire.requestFrom((int)addr, 6) != 6) return;
+    int16_t v[3]; for (int i = 0; i < 3; i++) { uint8_t lo = Wire.read(), hi = Wire.read(); v[i] = (int16_t)(lo | (hi << 8)); }
+    const float s = 0.000976f;                             // g per count at +-32 g
+    g = sqrtf((float)v[0] * v[0] + (float)v[1] * v[1] + (float)v[2] * v[2]) * s;
+    if (g > thrG) tHighG = millis();
+    if (g > gPeak) gPeak = g;
+  }
+ private:
+  int rd8(uint8_t r) { Wire.beginTransmission(addr); Wire.write(r); if (Wire.endTransmission(false)) return -1; if (Wire.requestFrom((int)addr, 1) != 1) return -1; return Wire.read(); }
+  void wr8(uint8_t r, uint8_t v) { Wire.beginTransmission(addr); Wire.write(r); Wire.write(v); Wire.endTransmission(); }
 };

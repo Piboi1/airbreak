@@ -23,7 +23,10 @@ released it stays released on both boards. Every release test means putting the 
 
 **Already known (from the stock firmware backup, 2026-12-11):** the Mercury V1 is an **ESP32-C6** with 4 MB flash, so ESP-NOW works.
 It has an ST LSM6-family IMU and a **BMP388** (board revision 1) or **BMP581** (revision 3 and later) pressure sensor; both are supported.
-Steps 1 and 2 are done for this board: the backup checks out (bootloader and app checksums valid). Start at step 3.
+Steps 1 and 2 are done for this board: the backup checks out (bootloader and app checksums valid).
+**Pins are known and already filled in** (`board_config.h`): sensor power VACC = GPIO 20 (driven HIGH, 100 ms wait), I2C SDA = GPIO 21,
+SCL = GPIO 22, BMP581 at 0x47 (BMP390 at 0x77 on older boards), LSM6DSO32 IMU at 0x6B, battery sense GPIO 0 (x2) with GPIO 18 LOW.
+So steps 3 and 4 are optional: go straight to step 5.
 
 ## 0. Install (once)
 1. Arduino IDE 2: https://www.arduino.cc/en/software
@@ -70,6 +73,13 @@ if known; otherwise leave -1). Set `TARGET_APOGEE_M`, and if you can, `ROCKET_MA
 * Airbrake ESP32: open `airbrake_servo_rx/airbrake_servo_rx.ino`, Tools > Board **XIAO_ESP32C3**, USB CDC On Boot **Enabled**, Upload.
   Both files `airbrake_link.h` must be identical; change `AB_GROUP_KEY` in both to your own number so other teams' boards are ignored.
 
+**Start-up (why it no longer "launches" on the bench):** at power-up the Mercury switches the sensors on, throws away the first
+1.5 s of readings, then waits until two 1-second pressure averages agree within 0.25 hPa (about 2 m) before taking that as the pad
+(0 m); the Serial Monitor prints `pad pressure ... (settled after N s)`. For the next 5 s it keeps re-zeroing and ignores launches
+(`"armed_in_s"` on the page counts down). The height filter starts at the first real reading instead of jumping from 0. A launch then needs
+height > 10 m AND climbing > 8 m/s for 3 readings AND (if the IMU answered) more than 2.5 g on the accelerometer in the last 3 s.
+Re-zeroing (`r`, RE-ZERO + RE-ARM, bench test ON) uses the smoothed pressure and starts the 5 s again.
+
 ## 6. Ground test
 1. Fins in, latch locked. Power both boards (the airbrake ESP32 always starts LOCKED). On a phone join Wi-Fi **MERCURY-AB**
    (password `mercury123`), open **192.168.4.1**. The page must show `"command":"HOLD"` and `"airbrake":"locked"` (the link works).
@@ -79,7 +89,8 @@ if known; otherwise leave -1). Set `TARGET_APOGEE_M`, and if you can, `ROCKET_MA
 4. Re-arm: put the fins back, then on the airbrake ESP32 type `relock` in its Serial Monitor (or power-cycle it), then press
    **RE-ZERO + RE-ARM** on the Mercury page (or `r`). The page must show HOLD / locked again.
    The airbrake ignores a RELEASE until it has heard a HOLD after re-locking, so re-locking while the Mercury still says RELEASE is safe.
-5. Check `"h"` stays near 0 m on the table and rises a few metres if you climb stairs.
+5. Check `"h"` stays near 0 m on the table and rises a few metres if you climb stairs. Leave it on the table 10 minutes:
+   `"state"` must stay `PAD`. The page also shows `"vbat"` (battery volts), `"imu"` and `"accel_g"` (about 1.0 at rest).
 6. Serial commands on the Mercury: `release` test release, `e` end test, `t300` target 300 m, `l` list logs, `d1` print log 1,
    `x` delete logs, `r` re-zero + re-arm. On the airbrake ESP32: `release`, `relock`, `s` status.
 

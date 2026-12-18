@@ -17,8 +17,9 @@ static const char *CHIP = "ESP32-S3";
 static const int PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 33, 34, 35, 36, 37, 38};
 static const char *CHIP = "ESP32-S2";
 #elif defined(CONFIG_IDF_TARGET_ESP32C6)
-static const int PINS[] = {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 18, 19, 20, 21, 22, 23};
+static const int PINS[] = {1, 2, 3, 4, 5, 6, 7, 10, 11, 19, 21, 22, 23};    // Mercury V1: 20 = sensor power, 0/18 = battery sense
 static const char *CHIP = "ESP32-C6";
+#define SENSOR_EN 20                                                          // Mercury V1 VACC: must be HIGH or the sensors are off
 #else
 static const int PINS[] = {2, 4, 5, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33};   // classic ESP32 (6-11 flash, 34-39 input only)
 static const char *CHIP = "ESP32";
@@ -39,7 +40,7 @@ static String nameOf(uint8_t a) {
   } else if (a == 0x46 || a == 0x47) { int id = rd8(a, 0x01); s = id == 0x50 ? "BMP581 pressure" : id == 0x51 ? "BMP585 pressure" : "unknown device (ID 0x" + String(id, HEX) + ")";
   } else if (a == 0x5C || a == 0x5D) { int w = rd8(a, 0x0F); s = (w == 0xB1 || w == 0xB3) ? "LPS22 pressure" : "ST sensor (WHO_AM_I " + String(w, HEX) + ")"; }
   else if (a == 0x68 || a == 0x69) { int w = rd8(a, 0x75), b = rd8(a, 0x00); s = "IMU (MPU/ICM WHO_AM_I=0x" + String(w, HEX) + ", BMI reg0=0x" + String(b, HEX) + ")"; }
-  else if (a == 0x6A || a == 0x6B) { int w = rd8(a, 0x0F); s = "ST IMU LSM6 (WHO_AM_I 0x" + String(w, HEX) + ")"; }
+  else if (a == 0x6A || a == 0x6B) { int w = rd8(a, 0x0F); s = String(w == 0x6C ? "ST IMU LSM6DSO/DSO32" : "ST IMU LSM6") + " (WHO_AM_I 0x" + String(w, HEX) + ")"; }
   else if (a == 0x18 || a == 0x19) s = "accelerometer (LIS3DH / H3LIS / BMA)";
   else if (a == 0x1C || a == 0x1E) s = "magnetometer (LIS3MDL / QMC / HMC)";
   else if (a == 0x3C || a == 0x3D) s = "OLED display";
@@ -49,7 +50,11 @@ static String nameOf(uint8_t a) {
 }
 
 void setup() {
-  Serial.begin(115200); delay(2500);
+  Serial.begin(115200);
+#ifdef SENSOR_EN
+  pinMode(SENSOR_EN, OUTPUT); digitalWrite(SENSOR_EN, HIGH);                  // power the sensors first
+#endif
+  delay(2500);
   Serial.println("\n===== MERCURY PROBE: copy everything below and send it back =====");
   esp_chip_info_t ci; esp_chip_info(&ci);
   Serial.printf("chip: %s (model %d) rev %d, cores %d\n", CHIP, ci.model, ci.revision, ci.cores);

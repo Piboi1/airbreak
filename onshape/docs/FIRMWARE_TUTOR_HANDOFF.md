@@ -10,7 +10,12 @@ holds a latch; past ~14 deg the fins are released for good. No closing, no perce
 
 **Board identified from the stock backup (2026-12-15):** the Mercury V1 is an ESP32-C6 (4 MB flash, needs ESP32 Arduino core 3.x),
 ST LSM6-family IMU, pressure sensor BMP388 (rev 1) or BMP581 (rev 3+, I2C 0x46/0x47, chip ID 0x50 at register 0x01, compensated
-on-chip: pressure = raw / 64 Pa, temperature = raw / 65536 C). `baro.h` and the probe now handle the BMP581. I2C pins still unknown. All three programs compile on core 3.3.13 for ESP32-C6
+on-chip: pressure = raw / 64 Pa, temperature = raw / 65536 C). `baro.h` and the probe now handle the BMP581.
+**Pins (2026-12-18, Altimeter Cloud + bench):** VACC sensor power GPIO 20 (HIGH + 100 ms), SDA 21, SCL 22, BMP581 0x47 (BMP390 0x77 older),
+LSM6DSO32 0x6B, battery GPIO 0 x2 with GPIO 18 LOW. Bench bug found and fixed: false launches at start-up (VACC never switched on,
+pad zero averaged while the sensor was settling, filter started at 0 m so a pad-zero error looked like a fast climb, launch armed at once).
+Now: settle + 2 agreeing 1 s averages, filter seeded at the first reading, 5 s arm delay with fast re-zero, spike filter (>20 hPa/sample),
+range check 30-110 kPa, launch also needs >2.5 g from the LSM6DSO32 in the last 3 s (pressure only if the IMU is missing). All three programs compile on core 3.3.13 for ESP32-C6
 (Mercury) and XIAO ESP32-C3 (airbrake): mercury_custom uses 87 % of the 1.25 MB app partition.
 
 **Status at handoff (2026-12-11):** subskill list agreed, diagnostic NOT started. Question 1 had been asked but not answered:
