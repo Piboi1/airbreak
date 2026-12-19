@@ -30,7 +30,7 @@ char line[24];
 int lineLen = 0;
 
 void say(const char* text) {
-  if (Serial) Serial.println(text);  // Skips printing when no computer is connected.
+  Serial.println(text);  // Never waits: dropped if no computer is listening.
 }
 
 void moveServo(int angle) {
@@ -45,7 +45,7 @@ void startTimer(float seconds) {
   startMs = millis();
   lastPrint = startMs;
   state = COUNTING;
-  if (Serial) Serial.printf("COUNTDOWN STARTED: %.1f s. You can unplug the USB now.\n", seconds);
+  Serial.printf("COUNTDOWN STARTED: %.1f s. You can unplug the USB now.\n", seconds);
 }
 
 void cancelTimer() {
@@ -79,12 +79,13 @@ void handleCommand(String cmd) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);  // Printing never delays the timer, even with USB unplugged.
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   ledcAttach(SERVO_PIN, 50, 14);
   moveServo(LOCKED_ANGLE);
   delay(1500);  // Give the Serial Monitor time to connect.
-  if (Serial) Serial.printf("Airbrake timer ready. LOCKED. Timer = %.1f s.\n"
-                            "Press BOOT or type  go  to start.\n", TIMER_SECONDS);
+  Serial.printf("Airbrake timer ready. LOCKED. Timer = %.1f s.\n"
+                "Press BOOT or type  go  to start.\n", TIMER_SECONDS);
 }
 
 void loop() {
@@ -93,10 +94,14 @@ void loop() {
   // 1. The timer. Checked first, every loop.
   if (state == COUNTING && now - startMs >= durationMs) releaseNow();
 
-  // 2. Countdown printout once a second (only if a computer is connected).
+  // 2. Status printout: every second while counting, every 5 s otherwise.
   if (state == COUNTING && now - lastPrint >= 1000) {
     lastPrint = now;
-    if (Serial) Serial.printf("%.0f s left\n", (durationMs - (now - startMs)) / 1000.0f);
+    Serial.printf("%.0f s left\n", (durationMs - (now - startMs)) / 1000.0f);
+  } else if (state != COUNTING && now - lastPrint >= 5000) {
+    lastPrint = now;
+    if (state == LOCKED) Serial.printf("LOCKED. Timer %.1f s. Press BOOT or type  go\n", TIMER_SECONDS);
+    else say("RELEASED. Type  lock  or power-cycle to reset.");
   }
 
   // 3. BOOT button: press to start, press again to cancel.
