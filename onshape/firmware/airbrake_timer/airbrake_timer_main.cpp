@@ -9,6 +9,7 @@
 // Put a 100-470 uF capacitor across the servo power wires.
 
 #include <Arduino.h>
+#include <DNSServer.h>
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
@@ -36,6 +37,7 @@ enum State : uint8_t { kLocked, kArmed, kReleased, kFault };
 const char* const kStateNames[] = {"locked", "armed", "released", "fault"};
 
 WebServer web(80);
+DNSServer dns;
 Preferences prefs;
 bool prefsOk = false;
 
@@ -218,6 +220,13 @@ void setup() {
     web.sendHeader("Cache-Control", "no-store");
     web.send_P(200, "text/html; charset=utf-8", kPage);
   });
+  // Answer phone "is there internet?" checks so the phone stays on this network
+  // instead of dropping it or sending requests over mobile data.
+  web.on("/generate_204", HTTP_GET, [] { web.send(204); });   // Android
+  web.on("/gen_204", HTTP_GET, [] { web.send(204); });        // Android
+  web.on("/hotspot-detect.html", HTTP_GET, [] {               // iPhone
+    web.send(200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+  });
   web.on("/status", HTTP_GET, sendStatus);
   web.on("/arm", HTTP_POST, handleArm);
   web.on("/cancel", HTTP_POST, handleCancel);
@@ -226,12 +235,14 @@ void setup() {
   web.on("/angles", HTTP_POST, handleAngles);
   web.onNotFound([] { reject(404, "Not found"); });
   web.begin();
+  dns.start(53, "*", WiFi.softAPIP());  // Every web address points at this board.
 
   Serial.printf("Airbrake timer ready. Wi-Fi \"%s\", open http://%s  (state %s)\n", kSsid,
                 WiFi.softAPIP().toString().c_str(), kStateNames[state.load()]);
 }
 
 void loop() {
+  dns.processNextRequest();
   web.handleClient();
   if (saveNeeded.exchange(false)) saveState();
   delay(2);

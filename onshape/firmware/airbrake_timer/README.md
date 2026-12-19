@@ -25,6 +25,11 @@ Put a 100–470 µF capacitor across the servo +5 V and GND, close to the servo.
 Locked 180°, released 110° (pulse = 600 µs + 10 µs per degree). You can change them on the page;
 they must be at least 20° apart. Always check the latch by hand after changing them.
 
+## Flashing without the Arduino IDE (prebuilt file)
+1. Chrome or Edge: open https://espressif.github.io/esptool-js/ , Connect, pick the XIAO port.
+2. Flash Address `0x0`, file `airbrake_timer_XIAO_C3_flash_at_0x0.bin`, Program.
+3. Tap RESET on the XIAO.
+
 ## Flashing (Arduino IDE)
 1. Board package **esp32 by Espressif** (3.x). Board: **XIAO_ESP32C3**.
 2. Open `airbrake_timer.ino` (the code is in `airbrake_timer_main.cpp` and `page.h`).
@@ -38,6 +43,6 @@ they must be at least 20° apart. Always check the latch by hand after changing 
   unarmed and the fins will not open. Secure the battery and connector.
 - If it was released before a restart, it comes back RELEASED until you press Relock.
 - Wi-Fi stays on the whole time (so you can cancel), which uses battery. Power on at the pad.
-- Some phones drop a Wi-Fi network that has no internet. Turn off mobile data or tap
-  "stay connected" if asked.
+- The board answers the phone's "is there internet?" checks, so phones normally stay on its
+  network. If yours still complains, tap "stay connected" or turn off mobile data.
 - Change the network name, password or default angles at the top of `airbrake_timer_main.cpp`.
