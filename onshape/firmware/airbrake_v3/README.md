@@ -146,7 +146,7 @@ host_test/run_tests.sh
 
 This needs only g++. It replays Pnut flights 6, 7 and 8 and runs 400 simulated flights with random drag, tilt, motor,
 noise and pressure glitches. It also covers pad safety, a dead pressure sensor and a reboot in flight. It finishes with
-"ALL TESTS PASSED".
+"ALL TESTS PASSED". A second test runs the real XIAO code against fake hardware (release, relock, backup timer).
 
 ## Not yet tested on the real boards
 

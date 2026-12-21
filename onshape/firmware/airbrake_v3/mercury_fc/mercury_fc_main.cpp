@@ -44,7 +44,9 @@ const char *FW_VERSION = "airbrake-v3 " __DATE__;
 struct ServoStat { bool heard; uint32_t at; uint8_t released, lock, rel, why, flags, state; uint16_t cmdId; int rssi; uint32_t count; };
 volatile ServoStat servo = {};
 portMUX_TYPE servoMux = portMUX_INITIALIZER_UNLOCKED;
-bool servoLinked() { return servo.heard && millis() - servo.at < 1000; }
+bool servoHeard() { return servo.heard && millis() - servo.at < 1000; }
+// linked = works in BOTH directions: we hear the servo board, and it reports that it hears our heartbeats
+bool servoLinked() { return servoHeard() && (servo.flags & 2); }
 
 // ---------- snapshot of the flight state for the web page and Serial (flight task -> loop task) ----------
 struct Snap {
@@ -154,7 +156,8 @@ void simStep(fc::Sample &s, uint32_t now, float dt) {
 String armProblem(const fc::Config &c) {
   if (!core.baroOk) return "pressure sensor not working";
   if (c.mode != fc::MODE_LOG_ONLY) {
-    if (!servoLinked()) return "servo board not heard (power it on / check MACs)";
+    if (!servoHeard()) return "servo board not heard (power it on / check MACs)";
+    if (!servoLinked()) return "servo board does not hear the Mercury (one-way link)";
     if (servo.released) return "servo board is RELEASED: put the fins back and press Relock";
   }
   return "";
@@ -354,7 +357,7 @@ void handleStatus() {
   j += ",\"burnt\":" + jsonNum(s.burnoutT, 2) + ",\"apot\":" + jsonNum(s.apogeeT, 2) + ",\"mult_meas\":" + jsonNum(s.multMeasured, 2);
   j += ",\"baro\":\"" + String(baro.name()) + "\",\"baro_ok\":" + String(s.baroOk ? "true" : "false") + ",\"imu_ok\":" + String(s.imuOk ? "true" : "false");
   j += ",\"rejected\":" + String(s.rejected) + ",\"vbat\":" + jsonNum(vbat, 2);
-  j += ",\"sv_link\":" + String(sv.heard && now - sv.at < 1000 ? "true" : "false") + ",\"sv_age\":" + String(sv.heard ? (now - sv.at) : -1);
+  j += ",\"sv_link\":" + String(sv.heard && now - sv.at < 1000 ? "true" : "false") + ",\"sv_hears\":" + String((sv.flags & 2) ? "true" : "false") + ",\"sv_age\":" + String(sv.heard ? (now - sv.at) : -1);
   j += ",\"sv_rel\":" + String(sv.released ? "true" : "false") + ",\"sv_lock\":" + String(sv.lock) + ",\"sv_relang\":" + String(sv.rel);
   j += ",\"sv_why\":" + String(sv.why) + ",\"sv_backup\":" + String((sv.flags & 1) ? "true" : "false") + ",\"sv_rssi\":" + String(sv.rssi);
   j += ",\"arm_problem\":\"" + armP + "\",\"log_n\":" + String(flog.n) + ",\"log_cap\":" + String(flog.cap) + ",\"save\":\"" + saveStatus + "\"";
@@ -380,7 +383,7 @@ void handleCfg() {
 void servoCmd(uint8_t type, uint8_t a, uint8_t b) {
   Snap s = getSnap();
   if (!(s.state == fc::SAFE || s.state == fc::LANDED)) { reply("servo commands only in SAFE or LANDED"); return; }
-  if (!servoLinked()) { reply("servo board not heard"); return; }
+  if (!servoLinked()) { reply(servoHeard() ? "servo board does not hear the Mercury" : "servo board not heard"); return; }
   gcType = type; gcA = a; gcB = b; gcId++; gcRepeat = 5; reply("sent");
 }
 void handleFlights() {

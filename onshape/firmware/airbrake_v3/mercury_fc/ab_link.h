@@ -63,9 +63,11 @@ static inline bool abValid(const uint8_t *data, int len) {
   const AbMsg &m = *(const AbMsg *)data;
   return m.magic == AB_MAGIC && m.group == AB_GROUP && m.version == AB_VERSION && m.check == abChecksum(m);
 }
+// An ESP32's Wi-Fi hotspot uses its printed (base) MAC + 1 in the last byte. The Mercury sends from its hotspot, so the
+// servo board must accept both the base address and base + 1 of the Mercury.
 static inline bool abMacMatch(const uint8_t *mac, const uint8_t *want) {
   bool any = true; for (int i = 0; i < 6; i++) if (want[i]) any = false;
   if (any) return true;
-  for (int i = 0; i < 6; i++) if (mac[i] != want[i]) return false;
-  return true;
+  for (int i = 0; i < 5; i++) if (mac[i] != want[i]) return false;
+  return mac[5] == want[5] || mac[5] == (uint8_t)(want[5] + 1);
 }
