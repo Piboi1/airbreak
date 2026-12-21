@@ -28,6 +28,7 @@ const int PIN_SENSOR_EN = 20;       // sensor power switch (HIGH = on)
 const int PIN_SDA = 21, PIN_SCL = 22;
 const int PIN_VBAT = 0, PIN_VBAT_EN = 18;   // battery divider (x2), enabled by pulling GPIO18 LOW
 const int PIN_LED = 2, NUM_LEDS = 4;        // WS2812 LEDs
+const int PIN_LED_EN = 3;                   // LED power switch (HIGH = on); without it the LEDs stay dark
 const char *AP_SSID = "AIRBRAKE-FC", *AP_PASS = "airbrake123";
 static const uint8_t SERVO_MAC[6] = AB_SERVO_MAC;
 static const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -319,7 +320,9 @@ void ledTick() {
   else if (s.state <= fc::COAST) col = s.release ? 0x200020 : 0x202020;          // white in flight, purple once released
   else if (s.state == fc::DESCENT) col = 0x200020;
   else col = blink ? 0x002020 : 0;                                               // cyan blink: landed
-  if (col == last) return; last = col;
+  static uint32_t sentAt = 0;                                                    // resend every second in case one was missed
+  if (col == last && now - sentAt < 1000) return;
+  last = col; sentAt = now;
   ledsShow(col >> 16, (col >> 8) & 0xFF, col & 0xFF);
 }
 
@@ -482,6 +485,7 @@ void setup() {
   Serial.setTxTimeoutMs(0);
   pinMode(PIN_SENSOR_EN, OUTPUT); digitalWrite(PIN_SENSOR_EN, HIGH);
   pinMode(PIN_VBAT_EN, OUTPUT); digitalWrite(PIN_VBAT_EN, LOW);
+  pinMode(PIN_LED_EN, OUTPUT); digitalWrite(PIN_LED_EN, HIGH);
   delay(100);
   Wire.begin(PIN_SDA, PIN_SCL, 400000); Wire.setTimeOut(5);
   bool bOk = baro.begin(), iOk = imu.begin();
@@ -490,6 +494,10 @@ void setup() {
   flightNo = prefs.getUShort("flightNo", 1);
   if (!LittleFS.begin(true)) Serial.println("LittleFS FAILED (flights cannot be saved)");
   LittleFS.mkdir("/f");
+  // a full reflash clears the settings but not the saved flights: never reuse a number that already has a file
+  if (File d = LittleFS.open("/f")) for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+    int no = String(f.name()).toInt(); if (no >= flightNo) flightNo = no + 1;
+  }
   gcId = (uint16_t)esp_random();
 
   WiFi.mode(WIFI_AP);

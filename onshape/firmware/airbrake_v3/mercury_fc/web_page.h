@@ -91,7 +91,7 @@ async function poll(){try{const r=await fetch('/s',{cache:'no-store'});const s=a
   ' &middot; apogee '+(s.apot!=null?f(s.hmax,1,' ft')+' at '+f(s.apot,2,' s'):'…')+(s.mult_meas!=null?' &middot; measured open drag multiplier <b>'+f(s.mult_meas,2)+'</b>':'')+' &middot; peak '+f(s.accpk,1,' g');}
  $('flight').innerHTML=fl;
  $('sv').innerHTML=!s.sv_link?'<span class="bad">NOT HEARD'+(s.sv_age>0?' for '+(s.sv_age/1000).toFixed(1)+' s':'')+'</span>':
-  (s.sv_rel?'<span class="warn">RELEASED</span> ('+WHY[s.sv_why]+')':'<span class="ok">LOCKED</span>')+' &middot; signal '+s.sv_rssi+' dBm';
+  (s.sv_rel?'<span class="warn">RELEASED</span> ('+WHY[s.sv_why]+')':'<span class="ok">LOCKED</span>')+' &middot; signal '+s.sv_rssi+' dBm'+(s.sv_rssi<-75?' <span class="warn">(weak: check the XIAO antenna)</span>':'');
  $('sv2').textContent='angles: locked '+s.sv_lock+' / released '+s.sv_relang+(s.sv_backup?' · backup timer running':'');
  const gnd=(s.stn==0||s.stn==5)&&s.sv_link;$('btest').disabled=!gnd||s.sv_rel;$('brelock').disabled=!gnd;
  $('cfglock').textContent=s.stn==0?'':'Settings are locked while armed / in flight.';$('savecfg').disabled=s.stn!=0;
