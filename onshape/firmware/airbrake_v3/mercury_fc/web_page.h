@@ -69,7 +69,7 @@ the servo really releases when the brain decides. Needs SAFE and the same checks
 <div id="fw" class="mute" style="margin-top:8px"></div></div>
 </main><script>
 const $=id=>document.getElementById(id);const F=['mode','timer','target_ft','backup','k','mult','delay','margin_ft','mins','minalt_ft','lalt_ft','lv','lg','maxburn'];
-let cfgLoaded=false,lastOk=0,editing=false;
+let lastSave=null,lastStn=0,cfgLoaded=false,lastOk=0,editing=false;
 document.addEventListener('focusin',e=>{if(e.target.tagName=='INPUT'||e.target.tagName=='SELECT')editing=true});
 function f(x,d=0,u=''){return x==null?'–':Number(x).toFixed(d)+u}
 function msg(t,c){$('msg').textContent=t;$('msg').className=c||''}
@@ -77,12 +77,13 @@ async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Cont
 function showMode(){const m=$('mode').value;$('mTimer').style.display=m=='1'?'':'none';$('mPred').style.display=m=='2'?'':'none'}
 function saveCfg(){post('/cfg',F.map(n=>n+'='+encodeURIComponent($(n).value)).join('&'));editing=false;cfgLoaded=false}
 const WHY=['','Mercury command','BACKUP timer','ground test','Serial','(from before reboot)'];
-async function poll(){try{const r=await fetch('/s',{cache:'no-store'});const s=await r.json();lastOk=Date.now();
+let s0={};async function poll(){try{const r=await fetch('/s',{cache:'no-store'});const s=await r.json();s0=s;lastOk=Date.now();lastStn=s.stn;
+ if(s.save!==lastSave){lastSave=s.save;loadFlights()}
  $('state').textContent=s.state+(s.sim?' (SIM)':'');$('state').className='big '+(s.stn==1?'ok':s.stn>=2&&s.stn<=4?'warn':'');
  const modes=['LOG ONLY','TIMER '+s.cfg.timer+' s','PREDICT '+s.cfg.target_ft+' ft'];
  $('pills').innerHTML='<span class="pill">'+modes[s.mode]+'</span>';
  let sub=s.stn==0?(s.arm_problem?'<span class="bad">Cannot arm: '+s.arm_problem+'</span>':'<span class="ok">Ready to arm</span>'):
-  s.stn==1?'ARMED - waiting for liftoff. Disarm before touching the rocket.'+(s.resumed?' <b class="warn">Resumed after a reboot.</b>':''):s.stn==5?'Landed. Download the log, then Back to SAFE.':'IN FLIGHT';
+  s.stn==1?'ARMED - waiting for liftoff. Disarm before touching the rocket.'+(s.wifi_off_in?' <b>Phone Wi-Fi turns off in '+s.wifi_off_in+' s.</b>':'')+(s.resumed?' <b class="warn">Resumed after a reboot.</b>':''):s.stn==5?'Landed. Download the log, then Back to SAFE.':'IN FLIGHT';
  sub+=' &middot; battery '+f(s.vbat,2,' V')+' &middot; pressure '+(s.baro_ok?'<span class="ok">'+s.baro+'</span>':'<span class="bad">FAIL</span>')+' &middot; accel '+(s.imu_ok?'<span class="ok">ok</span>':'<span class="warn">none</span>');
  $('sub').innerHTML=sub;$('arm').disabled=s.stn!=0||!!s.arm_problem;$('disarm').disabled=s.stn!=1;$('safe').disabled=s.stn!=5;
  $('h').textContent=f(s.h,1,' ft');$('v').textContent=f(s.v,1,' ft/s');$('hmax').textContent=f(s.hmax,1,' ft');$('acc').textContent=f(s.acc,2,' g');
@@ -97,9 +98,9 @@ async function poll(){try{const r=await fetch('/s',{cache:'no-store'});const s=a
  $('cfglock').textContent=s.stn==0?'':'Settings are locked while armed / in flight.';$('savecfg').disabled=s.stn!=0;
  if(!cfgLoaded&&!editing){F.forEach(n=>$(n).value=s.cfg[n]);$('alock').value=s.sv_lock||'';$('arel').value=s.sv_relang||'';showMode();cfgLoaded=true}
  $('save').textContent=s.save+' · RAM log '+s.log_n+'/'+s.log_cap;$('fw').textContent=s.fw;
-}catch(e){if(Date.now()-lastOk>3000){$('state').textContent='NO LINK';$('sub').textContent='Phone is not connected to AIRBRAKE-FC (the flight computer keeps working on its own).'}}}
+}catch(e){if(Date.now()-lastOk>3000){$('state').textContent=lastStn==1?'ARMED, Wi-Fi off':'NO LINK';$('sub').textContent=lastStn==1?'Normal: the phone Wi-Fi turns off after arming to save battery. The Mercury was armed when last seen; green blinking LEDs mean it still is. To get this page back, hold the BOOT button 2 s, then rejoin AIRBRAKE-FC.':'Phone is not connected to AIRBRAKE-FC (the flight computer keeps working on its own).'}}}
 async function loadFlights(){try{const r=await fetch('/flights');const l=await r.json();l.sort((a,b)=>b.no-a.no);
- $('fl').innerHTML=l.length?l.map(x=>{const s=x.summary;const d=s?((s.sim?'SIM · ':'')+s.mode+' · apogee '+f(s.apogee_ft,0,' ft')+(s.released?' · release '+f(s.release_s,2,' s'):' · no release')):'(saving…)';
+ $('fl').innerHTML=l.length?l.map(x=>{const s=x.summary;const d=s?((s.sim?'SIM · ':'')+s.mode+' · apogee '+f(s.apogee_ft,0,' ft')+(s.released?' · release '+f(s.release_s,2,' s'):' · no release')):(s0.stn>=2&&s0.stn<=4?'(recording…)':'(no summary: the Mercury lost power before it finished)');
  return '<tr><td>#'+x.no+'</td><td>'+d+'</td><td><a href="/log?n='+x.no+'">CSV</a></td><td><a href="#" onclick="if(confirm(\'Delete flight '+x.no+'?\'))post(\'/del\',\'n='+x.no+'\').then(loadFlights);return false">del</a></td></tr>'}).join(''):'<tr><td class="mute">no flights saved yet</td></tr>'}catch(e){}}
 poll();loadFlights();setInterval(poll,500);
 </script></body></html>)HTML";

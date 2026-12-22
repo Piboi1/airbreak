@@ -22,6 +22,7 @@
 #include "sensors.h"
 #include "flight_log.h"
 #include "web_page.h"
+#include "pad_wifi.h"
 
 // ---------- Mercury V1 board ----------
 const int PIN_SENSOR_EN = 20;       // sensor power switch (HIGH = on)
@@ -29,6 +30,7 @@ const int PIN_SDA = 21, PIN_SCL = 22;
 const int PIN_VBAT = 0, PIN_VBAT_EN = 18;   // battery divider (x2), enabled by pulling GPIO18 LOW
 const int PIN_LED = 2, NUM_LEDS = 4;        // WS2812 LEDs
 const int PIN_LED_EN = 3;                   // LED power switch (HIGH = on); without it the LEDs stay dark
+const int PIN_BOOT = 9;                     // BOOT button (LOW = pressed)
 const char *AP_SSID = "AIRBRAKE-FC", *AP_PASS = "airbrake123";
 static const uint8_t SERVO_MAC[6] = AB_SERVO_MAC;
 static const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -301,6 +303,36 @@ void saveFlightTick() {
   }
 }
 
+// ---------- phone Wi-Fi and radio napping ----------
+PadWifi padWifi;
+void setPhoneWifi(bool on) {
+  if (on) {
+    WiFi.mode(WIFI_AP_STA); WiFi.softAP(AP_SSID, AP_PASS, AB_CHANNEL, 0, 2);
+    dns.stop(); dns.start(53, "*", WiFi.softAPIP());
+  } else {
+    WiFi.softAPdisconnect(true);             // hotspot off, STA side (servo link) stays up
+    esp_wifi_set_channel(AB_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  }
+  Serial.printf("phone Wi-Fi %s\n", on ? "ON" : "OFF (servo link stays on)");
+}
+// nap = listen half the time (100 of every 200 ms). Sending is not affected. Only used on the pad with the hotspot off.
+void setRadioNap(bool nap) {
+  esp_now_set_wake_window(nap ? 100 : 65535);
+  esp_wifi_connectionless_module_set_wake_interval(nap ? 200 : ESP_WIFI_CONNECTIONLESS_INTERVAL_DEFAULT_MODE);
+  esp_wifi_set_ps(nap ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+}
+void wifiTick(const Snap &s) {
+  static bool apOn = true, napping = false; static uint32_t pressedAt = 0;
+  uint32_t now = millis();
+  if (digitalRead(PIN_BOOT) == LOW) { if (!pressedAt) pressedAt = now | 1; } else pressedAt = 0;
+  bool held = pressedAt && now - pressedAt >= 2000;
+  bool want = padWifi.update(now, s.state, s.sim, held, s.cfg.mode != fc::MODE_LOG_ONLY, servoLinked());
+  bool nap = !want && s.state == fc::PAD;
+  if (nap != napping && !nap) { setRadioNap(false); napping = false; }      // fully awake first (liftoff, or before the hotspot)
+  if (want != apOn) { setPhoneWifi(want); apOn = want; }
+  if (nap != napping) { setRadioNap(true); napping = true; }
+}
+
 // ---------- LEDs (WS2812 through the RMT peripheral, no library) ----------
 void ledsShow(uint8_t r, uint8_t g, uint8_t b) {
   static rmt_data_t bits[24 * NUM_LEDS]; static bool init = false;
@@ -319,7 +351,7 @@ void ledTick() {
   uint32_t col;
   if (!s.baroOk) col = fast ? 0x200000 : 0;                                      // red fast: pressure sensor problem
   else if (s.state == fc::SAFE) col = (s.cfg.mode != fc::MODE_LOG_ONLY && !servoLinked()) ? (blink ? 0x000020 : 0x200000) : 0x000020;   // blue (red blink: no servo)
-  else if (s.state == fc::PAD) col = blink ? 0x002000 : 0;                       // green blink: ARMED
+  else if (s.state == fc::PAD) col = blink ? 0x002000 : (s.cfg.mode != fc::MODE_LOG_ONLY && !servoLinked()) ? 0x200000 : 0;   // green blink: ARMED (green/red: servo board lost)
   else if (s.state <= fc::COAST) col = s.release ? 0x200020 : 0x202020;          // white in flight, purple once released
   else if (s.state == fc::DESCENT) col = 0x200020;
   else col = blink ? 0x002020 : 0;                                               // cyan blink: landed
@@ -361,7 +393,7 @@ void handleStatus() {
   j += ",\"sv_rel\":" + String(sv.released ? "true" : "false") + ",\"sv_lock\":" + String(sv.lock) + ",\"sv_relang\":" + String(sv.rel);
   j += ",\"sv_why\":" + String(sv.why) + ",\"sv_backup\":" + String((sv.flags & 1) ? "true" : "false") + ",\"sv_rssi\":" + String(sv.rssi);
   j += ",\"arm_problem\":\"" + armP + "\",\"log_n\":" + String(flog.n) + ",\"log_cap\":" + String(flog.cap) + ",\"save\":\"" + saveStatus + "\"";
-  j += ",\"flight_no\":" + String(flightNo);
+  j += ",\"flight_no\":" + String(flightNo) + ",\"wifi_off_in\":" + String(padWifi.secondsLeft(now));
   j += ",\"cfg\":{\"mode\":" + String(s.cfg.mode) + ",\"timer\":" + String(s.cfg.timer_s, 2) + ",\"target_ft\":" + String(s.cfg.target_m / 0.3048f, 0);
   j += ",\"k\":" + String(s.cfg.k_closed * 1e3, 3) + ",\"mult\":" + String(s.cfg.open_mult, 2) + ",\"delay\":" + String(s.cfg.deploy_delay_s, 2);
   j += ",\"margin_ft\":" + String(s.cfg.margin_m / 0.3048f, 0) + ",\"mins\":" + String(s.cfg.min_deploy_s, 1) + ",\"minalt_ft\":" + String(s.cfg.min_deploy_alt_m / 0.3048f, 0);
@@ -503,12 +535,14 @@ void setup() {
   }
   gcId = (uint16_t)esp_random();
 
-  WiFi.mode(WIFI_AP);
+  pinMode(PIN_BOOT, INPUT_PULLUP);
+  WiFi.persistent(false);                    // Wi-Fi changes must not write to flash
+  WiFi.mode(WIFI_AP_STA);                    // the servo link uses the STA side, so the phone hotspot can come and go
   WiFi.softAP(AP_SSID, AP_PASS, AB_CHANNEL, 0, 2);
   esp_wifi_set_ps(WIFI_PS_NONE);
   if (esp_now_init() != ESP_OK) Serial.println("ESP-NOW init FAILED");
   esp_now_register_recv_cb(onRecv);
-  esp_now_peer_info_t peer = {}; memcpy(peer.peer_addr, BCAST, 6); peer.channel = AB_CHANNEL; peer.ifidx = WIFI_IF_AP; peer.encrypt = false;
+  esp_now_peer_info_t peer = {}; memcpy(peer.peer_addr, BCAST, 6); peer.channel = AB_CHANNEL; peer.ifidx = WIFI_IF_STA; peer.encrypt = false;
   esp_now_add_peer(&peer);
   dns.start(53, "*", WiFi.softAPIP());
   if (!flog.begin(70000)) Serial.println("no RAM for the flight log!");   // after Wi-Fi, so Wi-Fi keeps enough memory
@@ -534,6 +568,7 @@ void loop() {
   serialTick();
   ledTick();
   Snap s = getSnap();
+  wifiTick(s);
   // flash writes: settings and armed flag only on the ground, flight log only after apogee
   bool ascent = s.state == fc::BOOST || s.state == fc::COAST;
   if (!ascent) {

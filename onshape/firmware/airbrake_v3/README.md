@@ -79,6 +79,7 @@ After editing anything in `common/`, run `tools/sync_common.sh`.
 | blue | SAFE |
 | blue/red blinking | SAFE, but no servo board heard |
 | green blinking | ARMED |
+| green/red blinking | ARMED, but the servo board is lost |
 | white | in flight |
 | purple | released |
 | cyan blinking | landed |
@@ -101,7 +102,12 @@ After editing anything in `common/`, run `tools/sync_common.sh`.
    - the pressure sensor is not working, or
    - in TIMER or PREDICT mode, the servo board is not heard or is already released.
 3. The LED blinks green. The rocket can stay like this for a long time: the ground level follows the weather slowly.
-4. Walk away. Losing the phone or Wi-Fi changes nothing: the Mercury never disarms or stops recording because a link is
+   - Green/red blinking means the Mercury has lost the servo board: don't launch.
+4. The phone Wi-Fi turns off 60 s after arming to save battery, and comes back after landing. The servo link stays on.
+   - To get the page back on the pad (for example to disarm), hold the **BOOT** button for 2 s. That gives 3 minutes.
+   - If you can't reach the button, switch the Mercury off and on: it comes back armed, with 60 s of Wi-Fi.
+   - If the servo board goes quiet while Wi-Fi is off, the Wi-Fi comes back on by itself.
+5. Walk away. Losing the phone or Wi-Fi changes nothing: the Mercury never disarms or stops recording because a link is
    lost.
 
 ### After landing

@@ -1,6 +1,7 @@
 // Runs the REAL servo board code (xiao_airbrake_main.cpp) against fake hardware: does it hear the Mercury, release,
 // relock, and run its backup timer?
 #include "../xiao_airbrake/xiao_airbrake_main.cpp"
+#include "../common/pad_wifi.h"
 uint32_t fakeMs = 1000, fakeDuty = 0; FakeRecv fakeRecv; uint8_t fakeSent[64]; std::map<std::string, int> fakeNvs;
 static int fails = 0;
 static void check(bool ok, const char *what) { printf("  %s %s\n", ok ? "ok:  " : "FAIL:", what); fails += !ok; }
@@ -31,5 +32,15 @@ int main() {
   beats(AB_PAD); sendMsg(hotspot, AB_HEARTBEAT, AB_BOOST, 0, false, 200, 3900); uint32_t t0 = fakeMs - 200;
   while (!released && fakeMs - t0 < 10000) loop();
   check(released && why == AB_WHY_BACKUP && fakeMs - t0 >= 3900 && fakeMs - t0 < 3910, "Mercury goes silent after liftoff: backup timer releases at 3.9 s");
+  { uint8_t base[6] = {0x9c, 0x13, 0x9e, 0xd5, 0xe2, 0xf4}; check(abMacMatch(base, FC_MAC) && abMacMatch(hotspot, FC_MAC), "accepts the Mercury's STA and hotspot addresses"); }
+  printf("== Phone Wi-Fi on the pad ==\n");
+  { PadWifi w; uint32_t t = 5000; auto run = [&](uint32_t ms, uint8_t st, bool linked = true, bool btn = false, bool sim = false) { bool r = w.on; for (uint32_t e = t + ms; t < e; t += 10) r = w.update(t, st, sim, btn, true, linked); return r; };
+    check(run(300000, 0), "stays on in SAFE"); check(run(59000, 1), "still on 59 s after arming"); check(!run(2000, 1), "off after 60 s");
+    check(!run(3600000, 1), "stays off for an hour on the pad"); check(run(100, 1, true, true) && run(170000, 1), "BOOT button brings it back for 3 minutes"); check(!run(20000, 1), "then off again");
+    check(!run(1500, 2, false) && !run(5000, 3, false), "no change during the ascent, even with the link lost"); check(!run(60000, 4), "still off in descent"); check(run(100, 5), "back on after landing");
+    run(100, 0); run(61000, 1); check(!w.on && run(6000, 1, false) && run(600000, 1), "servo board lost on the pad: Wi-Fi back on and stays on");
+    run(100, 0); check(run(100, 1) && run(5000, 1) && run(5000, 2) && run(5000, 3) && run(1000, 4) , "launch within 60 s of arming: Wi-Fi left alone");
+    run(100, 0); check(run(120000, 1, true, false, true), "never off in a simulated flight");
+    run(100, 0); run(70000, 1); run(5000, 2); check(run(130000, 4), "no landing found: back on after 2 minutes of descent"); }
   printf("%s\n", fails ? "SERVO TESTS FAILED" : "ALL SERVO TESTS PASSED"); return fails != 0;
 }
